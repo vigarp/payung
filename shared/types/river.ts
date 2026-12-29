@@ -1,0 +1,78 @@
+export type RiverSourceId = 'dsda' | 'ewscilicis' | 'bbws'
+
+export type AlertLevel = 'normal' | 'siaga3' | 'siaga2' | 'siaga1' | 'offline'
+
+export type WaterUnit = 'cm' | 'mdpl'
+
+export type TrendDirection = 'up' | 'down' | 'const' | 'unknown'
+
+export interface RiverThresholds {
+  siaga1: number | null
+  siaga2: number | null
+  siaga3: number | null
+}
+
+export interface RiverStation {
+  id: string
+  name: string
+  source: RiverSourceId
+  sourceLabel: string
+  mergedSources: RiverSourceId[]
+  lat: number
+  lng: number
+  value: number | null
+  unit: WaterUnit
+  status: AlertLevel
+  statusLabel: string
+  online: boolean
+  thresholds: RiverThresholds
+  watershed: string | null
+  region: string | null
+  debit: number | null
+  trend: TrendDirection
+  delta1h: number | null
+  affectedAreas: string | null
+  readingAt: string | null
+  history: Array<[string, number]>
+}
+
+export interface TimelineEvent {
+  id: string
+  stationId: string
+  stationName: string
+  source: RiverSourceId
+  timestamp: string
+  value: number
+  unit: WaterUnit
+  status: AlertLevel
+  statusLabel: string
+  kind: 'alert' | 'change'
+  message: string
+}
+
+export interface SourceHealth {
+  id: RiverSourceId
+  label: string
+  ok: boolean
+  stationCount: number
+  onlineCount: number
+  fetchedAt: string | null
+  error: string | null
+}
+
+export interface StationsResponse {
+  updatedAt: string
+  summary: {
+    total: number
+    online: number
+    offline: number
+    siaga1: number
+    siaga2: number
+    siaga3: number
+    normal: number
+    alertTotal: number
+  }
+  sources: SourceHealth[]
+  timeline: TimelineEvent[]
+  stations: RiverStation[]
+}
