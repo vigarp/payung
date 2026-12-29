@@ -1,0 +1,52 @@
+import { join } from 'node:path'
+import { SafeHttpClient } from '../infrastructure/httpClient'
+import {
+  FileGeoJsonCacheRepository,
+  FileHistoryRepository
+} from '../infrastructure/repositories/fileStorage.repository'
+import { BbwsSourceAdapter } from '../infrastructure/sources/bbws.adapter'
+import { DsdaSourceAdapter } from '../infrastructure/sources/dsda.adapter'
+import { EwsCilicisSourceAdapter } from '../infrastructure/sources/ewscilicis.adapter'
+import { EwsGeoJsonAdapter } from '../infrastructure/sources/geojson.adapter'
+import { GeoLayerService } from './geoLayer.service'
+import { RiverMonitorService } from './riverMonitor.service'
+
+export interface AppContainer {
+  readonly riverMonitor: RiverMonitorService
+  readonly geoLayers: GeoLayerService
+}
+
+let singleton: AppContainer | null = null
+
+function resolveDataDir(): string {
+  try {
+    const config = useRuntimeConfig()
+    return join(process.cwd(), config.dataDir || '.data')
+  } catch {
+    return join(process.cwd(), '.data')
+  }
+}
+
+export function getAppContainer(): AppContainer {
+  if (singleton) return singleton
+
+  const dataDir = resolveDataDir()
+  const http = new SafeHttpClient()
+
+  const sources = [
+    new DsdaSourceAdapter(http),
+    new EwsCilicisSourceAdapter(http),
+    new BbwsSourceAdapter(http)
+  ]
+
+  const historyRepo = new FileHistoryRepository(dataDir)
+  const geoCacheRepo = new FileGeoJsonCacheRepository(dataDir)
+  const geoSource = new EwsGeoJsonAdapter(http)
+
+  singleton = {
+    riverMonitor: new RiverMonitorService(sources, historyRepo),
+    geoLayers: new GeoLayerService(geoSource, geoCacheRepo)
+  }
+
+  return singleton
+}
