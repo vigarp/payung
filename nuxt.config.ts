@@ -36,7 +36,11 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     pollIntervalMinutes: 10,
-    dataDir: '.data'
+    dataDir: '.data',
+    telegramBotToken: '',
+    telegramChatId: '',
+    telegramCooldownMinutes: 30,
+    publicUrl: 'https://payung.vigarp.web.id'
   },
   nitro: {
     compressPublicAssets: true,

@@ -4,14 +4,21 @@ import type {
   StationsResponse
 } from '../../shared/types/river'
 import { STATUS_SEVERITY } from '../domain/alertLevel'
+import {
+  detectAlertTransitions,
+  formatTelegramAlertMessage
+} from '../domain/alertTransition'
 import { deduplicateStations } from '../domain/deduplicator'
-import type { HistoryRepositoryPort, RiverSourcePort } from '../domain/ports'
+import type { AlertNotifierPort, HistoryRepositoryPort, RiverSourcePort } from '../domain/ports'
 import { buildTimeline, updateHistoryAndTrend, type HistoryMap } from '../domain/timeline'
 
 const MIN_REFRESH_INTERVAL_MS = 60_000
 
 export interface RiverMonitorOptions {
   minRefreshIntervalMs?: number
+  alertCooldownMs?: number
+  publicUrl?: string
+  notifier?: AlertNotifierPort
   now?: () => number
 }
 
@@ -21,8 +28,12 @@ export class RiverMonitorService {
   private historyLoaded = false
   private lastRefreshStartedAt = 0
   private inFlight: Promise<StationsResponse> | null = null
+  private readonly alertCooldowns = new Map<string, number>()
 
   private readonly minRefreshIntervalMs: number
+  private readonly alertCooldownMs: number | undefined
+  private readonly publicUrl: string
+  private readonly notifier: AlertNotifierPort | undefined
   private readonly now: () => number
 
   constructor(
@@ -31,6 +42,9 @@ export class RiverMonitorService {
     options: RiverMonitorOptions = {}
   ) {
     this.minRefreshIntervalMs = options.minRefreshIntervalMs ?? MIN_REFRESH_INTERVAL_MS
+    this.alertCooldownMs = options.alertCooldownMs
+    this.publicUrl = options.publicUrl ?? 'https://payung.vigarp.web.id'
+    this.notifier = options.notifier
     this.now = options.now ?? (() => Date.now())
   }
 
@@ -102,8 +116,26 @@ export class RiverMonitorService {
       }
 
       const deduped = deduplicateStations(rawStations)
+      const previousStations = this.snapshot?.stations ?? []
+
       updateHistoryAndTrend(deduped, this.history, nowMs)
       await this.historyRepo.save(this.history)
+
+      if (this.notifier?.isEnabled() && previousStations.length > 0) {
+        const transitions = detectAlertTransitions(
+          previousStations,
+          deduped,
+          this.alertCooldowns,
+          nowMs,
+          { cooldownMs: this.alertCooldownMs }
+        )
+        if (transitions.length > 0) {
+          const message = formatTelegramAlertMessage(transitions, this.publicUrl)
+          await this.notifier.sendMessage(message).catch(err => {
+            console.warn('[payung] telegram notify failed:', err instanceof Error ? err.message : err)
+          })
+        }
+      }
 
       deduped.sort((a, b) => {
         const sev = STATUS_SEVERITY[b.status] - STATUS_SEVERITY[a.status]

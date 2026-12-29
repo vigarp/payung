@@ -1,5 +1,6 @@
 import { resolve } from 'node:path'
 import { SafeHttpClient } from '../infrastructure/httpClient'
+import { TelegramAlertNotifier } from '../infrastructure/notifiers/telegram.notifier'
 import {
   FileGeoJsonCacheRepository,
   FileHistoryRepository
@@ -21,19 +22,38 @@ export interface AppContainer {
 
 let singleton: AppContainer | null = null
 
-function resolveDataDir(): string {
+function readRuntimeSettings(): {
+  dataDir: string
+  telegramBotToken: string
+  telegramChatId: string
+  telegramCooldownMs: number
+  publicUrl: string
+} {
   try {
     const config = useRuntimeConfig()
-    return resolve(process.cwd(), config.dataDir || '.data')
+    const cooldownMin = Math.max(1, Number(config.telegramCooldownMinutes) || 30)
+    return {
+      dataDir: resolve(process.cwd(), config.dataDir || '.data'),
+      telegramBotToken: String(config.telegramBotToken || ''),
+      telegramChatId: String(config.telegramChatId || ''),
+      telegramCooldownMs: cooldownMin * 60 * 1000,
+      publicUrl: String(config.publicUrl || 'https://payung.vigarp.web.id')
+    }
   } catch {
-    return resolve(process.cwd(), '.data')
+    return {
+      dataDir: resolve(process.cwd(), '.data'),
+      telegramBotToken: process.env.NUXT_TELEGRAM_BOT_TOKEN || '',
+      telegramChatId: process.env.NUXT_TELEGRAM_CHAT_ID || '',
+      telegramCooldownMs: 30 * 60 * 1000,
+      publicUrl: process.env.NUXT_PUBLIC_URL || 'https://payung.vigarp.web.id'
+    }
   }
 }
 
 export function getAppContainer(): AppContainer {
   if (singleton) return singleton
 
-  const dataDir = resolveDataDir()
+  const settings = readRuntimeSettings()
   const http = new SafeHttpClient()
 
   const sources = [
@@ -42,13 +62,21 @@ export function getAppContainer(): AppContainer {
     new BbwsSourceAdapter(http)
   ]
 
-  const historyRepo = new FileHistoryRepository(dataDir)
-  const geoCacheRepo = new FileGeoJsonCacheRepository(dataDir)
+  const historyRepo = new FileHistoryRepository(settings.dataDir)
+  const geoCacheRepo = new FileGeoJsonCacheRepository(settings.dataDir)
   const geoSource = new EwsGeoJsonAdapter(http)
   const pumpSource = new JakartaPumpAdapter(http)
+  const notifier = new TelegramAlertNotifier({
+    botToken: settings.telegramBotToken,
+    chatId: settings.telegramChatId
+  })
 
   singleton = {
-    riverMonitor: new RiverMonitorService(sources, historyRepo),
+    riverMonitor: new RiverMonitorService(sources, historyRepo, {
+      notifier,
+      alertCooldownMs: settings.telegramCooldownMs,
+      publicUrl: settings.publicUrl
+    }),
     pumpMonitor: new PumpMonitorService(pumpSource),
     geoLayers: new GeoLayerService(geoSource, geoCacheRepo)
   }

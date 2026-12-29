@@ -31,3 +31,8 @@ export interface GeoJsonCachePort {
 export interface GeoJsonSourcePort {
   fetchLayer(kind: GeoLayerKind): Promise<unknown>
 }
+
+export interface AlertNotifierPort {
+  isEnabled(): boolean
+  sendMessage(htmlText: string): Promise<void>
+}
