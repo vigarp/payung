@@ -1,0 +1,12 @@
+node_modules
+.nuxt
+.output
+.data
+coverage
+dist
+.git
+.github
+tests
+docs
+*.log
+.DS_Store

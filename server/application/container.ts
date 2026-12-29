@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { resolve } from 'node:path'
 import { SafeHttpClient } from '../infrastructure/httpClient'
 import {
   FileGeoJsonCacheRepository,
@@ -24,9 +24,9 @@ let singleton: AppContainer | null = null
 function resolveDataDir(): string {
   try {
     const config = useRuntimeConfig()
-    return join(process.cwd(), config.dataDir || '.data')
+    return resolve(process.cwd(), config.dataDir || '.data')
   } catch {
-    return join(process.cwd(), '.data')
+    return resolve(process.cwd(), '.data')
   }
 }
 
