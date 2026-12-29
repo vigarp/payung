@@ -1,0 +1,34 @@
+{
+  "id": "/",
+  "name": "Payung · Pantau Sungai Jabodetabek",
+  "short_name": "Payung",
+  "description": "Dashboard pribadi pemantauan tinggi muka air (TMA) sungai wilayah Jabodetabek dari DSDA DKI Jakarta, EWS Ciliwung-Cisadane, dan BBWS.",
+  "lang": "id",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b1120",
+  "theme_color": "#0b1120",
+  "categories": ["weather", "utilities", "navigation"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
