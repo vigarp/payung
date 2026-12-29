@@ -53,8 +53,12 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Station readings & HTML navigation: network-first with offline cache fallback
-  if (url.pathname.startsWith('/api/stations') || request.mode === 'navigate') {
+  // Station & pump readings + HTML navigation: network-first with offline cache fallback
+  if (
+    url.pathname.startsWith('/api/stations') ||
+    url.pathname.startsWith('/api/pumps') ||
+    request.mode === 'navigate'
+  ) {
     event.respondWith(
       fetch(request)
         .then((res) => {

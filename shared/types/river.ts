@@ -76,3 +76,31 @@ export interface StationsResponse {
   timeline: TimelineEvent[]
   stations: RiverStation[]
 }
+
+export interface PumpStation {
+  id: string
+  name: string
+  address: string | null
+  authority: string | null
+  lat: number
+  lng: number
+  activePumps: number
+  idlePumps: number
+  totalPumps: number
+  totalGenset: number
+  weather: string | null
+  isActive: boolean
+  updatedAt: string | null
+}
+
+export interface PumpsResponse {
+  updatedAt: string
+  summary: {
+    total: number
+    activeStations: number
+    standbyStations: number
+    activeUnits: number
+    totalUnits: number
+  }
+  pumps: PumpStation[]
+}

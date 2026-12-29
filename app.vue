@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { RiverStation, StationsResponse } from '~/shared/types/river'
+import type { PumpStation, PumpsResponse, RiverStation, StationsResponse } from '~/shared/types/river'
 import { filterStations } from '~/utils/riverFilter'
 import { formatTimeWib, formatWaterValueFixed1 } from '~/utils/riverFormat'
 
@@ -24,10 +24,29 @@ const { data, pending, refresh } = await useFetch<StationsResponse>('/api/statio
   })
 })
 
-const mapRef = ref<{ flyToStation: (s: RiverStation) => void; resetView: () => void } | null>(null)
+const { data: pumpsData, refresh: refreshPumps } = await useFetch<PumpsResponse>('/api/pumps', {
+  default: () => ({
+    updatedAt: '',
+    summary: {
+      total: 0,
+      activeStations: 0,
+      standbyStations: 0,
+      activeUnits: 0,
+      totalUnits: 0
+    },
+    pumps: []
+  })
+})
+
+const mapRef = ref<{
+  flyToStation: (s: RiverStation) => void
+  flyToCoords: (lat: number, lng: number) => void
+  resetView: () => void
+} | null>(null)
 
 const search = ref('')
 const selectedId = ref<string | null>(null)
+const selectedPumpId = ref<string | null>(null)
 const isRefreshing = ref(false)
 const mobilePanelOpen = ref(false)
 
@@ -44,10 +63,23 @@ const selectedStation = computed(() => {
   return (data.value?.stations || []).find(s => s.id === selectedId.value) || null
 })
 
+const selectedPump = computed(() => {
+  if (!selectedPumpId.value) return null
+  return (pumpsData.value?.pumps || []).find(p => p.id === selectedPumpId.value) || null
+})
+
 function selectStation(station: RiverStation) {
+  selectedPumpId.value = null
   selectedId.value = station.id
   mobilePanelOpen.value = false
   mapRef.value?.flyToStation(station)
+}
+
+function selectPump(pump: PumpStation) {
+  selectedId.value = null
+  selectedPumpId.value = pump.id
+  mobilePanelOpen.value = false
+  mapRef.value?.flyToCoords(pump.lat, pump.lng)
 }
 
 async function handleManualRefresh() {
@@ -55,7 +87,7 @@ async function handleManualRefresh() {
   isRefreshing.value = true
   try {
     await $fetch('/api/refresh', { method: 'POST' })
-    await refresh()
+    await Promise.all([refresh(), refreshPumps()])
   } finally {
     isRefreshing.value = false
   }
@@ -119,8 +151,11 @@ onBeforeUnmount(() => {
       <RiverMap
         ref="mapRef"
         :stations="filteredStations"
+        :pumps="pumpsData?.pumps || []"
         :selected-id="selectedId"
+        :selected-pump-id="selectedPumpId"
         @select="selectStation"
+        @select-pump="selectPump"
       />
       <template #fallback>
         <div class="flex h-full w-full items-center justify-center bg-[#0b1120] text-sm text-slate-400">
@@ -340,7 +375,7 @@ onBeforeUnmount(() => {
       </footer>
     </aside>
 
-    <!-- Floating Detail Card -->
+    <!-- Floating Detail Card (River Station or Flood Pump) -->
     <Transition
       enter-active-class="transition duration-200 ease-out"
       enter-from-class="opacity-0 translate-y-2"
@@ -350,10 +385,11 @@ onBeforeUnmount(() => {
       leave-to-class="opacity-0 translate-y-2"
     >
       <div
-        v-if="selectedStation"
+        v-if="selectedStation || selectedPump"
         class="fixed bottom-16 left-3 right-3 z-30 md:bottom-auto md:left-[368px] md:right-auto md:top-3 md:w-[356px]"
       >
-        <StationDetailCard :station="selectedStation" @close="selectedId = null" />
+        <StationDetailCard v-if="selectedStation" :station="selectedStation" @close="selectedId = null" />
+        <PumpDetailCard v-else-if="selectedPump" :pump="selectedPump" @close="selectedPumpId = null" />
       </div>
     </Transition>
   </main>

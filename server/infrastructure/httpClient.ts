@@ -3,7 +3,8 @@ import type { HttpClientPort } from '../domain/ports'
 export const ALLOWED_UPSTREAM_HOSTS: ReadonlySet<string> = new Set([
   'poskobanjir.dsdadki.web.id',
   'ewscilicis.id',
-  'hkabbwscc.higertech.com'
+  'hkabbwscc.higertech.com',
+  'sisteminformasibanjir.jakarta.go.id'
 ])
 
 const DEFAULT_TIMEOUT_MS = 15_000

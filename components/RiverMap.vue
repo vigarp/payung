@@ -1,22 +1,26 @@
 <script setup lang="ts">
 import type maplibregl from 'maplibre-gl'
 import { JABODETABEK_MAP_DEFAULT } from '~/shared/constants/jabodetabek'
-import type { RiverStation } from '~/shared/types/river'
+import type { PumpStation, RiverStation } from '~/shared/types/river'
 import { formatWaterValueFixed1, getFillRatio, getStatusHexColor } from '~/utils/riverFormat'
 
 const props = defineProps<{
   stations: RiverStation[]
+  pumps: PumpStation[]
   selectedId: string | null
+  selectedPumpId: string | null
 }>()
 
 const emit = defineEmits<{
   select: [station: RiverStation]
+  selectPump: [pump: PumpStation]
 }>()
 
 const mapContainer = ref<HTMLDivElement | null>(null)
 let mapLib: typeof maplibregl | null = null
 let map: maplibregl.Map | null = null
 const markers = new Map<string, maplibregl.Marker>()
+const pumpMarkers = new Map<string, maplibregl.Marker>()
 
 /**
  * Minimalist dark administrative vector style powered by OpenFreeMap (zero API key).
@@ -217,6 +221,74 @@ function syncMarkers() {
   }
 }
 
+/**
+ * Build spinning 3-blade pump turbine marker via safe SVG DOM API (zero innerHTML).
+ */
+function buildSafePumpElement(pump: PumpStation, isSelected: boolean): HTMLButtonElement {
+  const btn = document.createElement('button')
+  btn.type = 'button'
+  btn.className = 'pump-marker-btn'
+  btn.setAttribute(
+    'aria-label',
+    `Rumah Pompa ${pump.name}: ${pump.activePumps} dari ${pump.totalPumps} pompa aktif`
+  )
+
+  const badge = document.createElement('span')
+  badge.className = `pump-badge${isSelected ? ' is-selected' : ''}`
+
+  const svgNs = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(svgNs, 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('class', 'pump-turbine-svg')
+  svg.setAttribute('aria-hidden', 'true')
+
+  const g = document.createElementNS(svgNs, 'g')
+  g.setAttribute('fill', '#5b8ec2')
+
+  const hub = document.createElementNS(svgNs, 'circle')
+  hub.setAttribute('cx', '12')
+  hub.setAttribute('cy', '12')
+  hub.setAttribute('r', '2.2')
+  g.appendChild(hub)
+
+  for (const angle of [0, 120, 240]) {
+    const blade = document.createElementNS(svgNs, 'path')
+    blade.setAttribute('d', 'M12 10.2 C10.4 7.5 10.8 4.4 12.6 4.2 C14.5 4.0 15.1 7.2 13.1 10.2 Z')
+    blade.setAttribute('transform', `rotate(${angle} 12 12)`)
+    g.appendChild(blade)
+  }
+
+  svg.appendChild(g)
+  badge.appendChild(svg)
+  btn.appendChild(badge)
+
+  btn.addEventListener('click', e => {
+    e.stopPropagation()
+    emit('selectPump', pump)
+  })
+
+  return btn
+}
+
+function syncPumpMarkers() {
+  if (!map || !mapLib) return
+
+  for (const marker of pumpMarkers.values()) {
+    marker.remove()
+  }
+  pumpMarkers.clear()
+
+  for (const pump of props.pumps) {
+    if (!pump.isActive) continue
+    const isSelected = pump.id === props.selectedPumpId
+    const el = buildSafePumpElement(pump, isSelected)
+    const marker = new mapLib.Marker({ element: el, anchor: 'center' })
+      .setLngLat([pump.lng, pump.lat])
+      .addTo(map)
+    pumpMarkers.set(pump.id, marker)
+  }
+}
+
 async function loadGeoLayers() {
   if (!map) return
 
@@ -302,14 +374,18 @@ async function loadGeoLayers() {
   }
 }
 
-function flyToStation(station: RiverStation) {
+function flyToCoords(lat: number, lng: number) {
   if (!map) return
   map.flyTo({
-    center: [station.lng, station.lat],
+    center: [lng, lat],
     zoom: Math.max(map.getZoom(), 12.6),
     duration: 700,
     essential: true
   })
+}
+
+function flyToStation(station: RiverStation) {
+  flyToCoords(station.lat, station.lng)
 }
 
 function resetView() {
@@ -321,7 +397,7 @@ function resetView() {
   })
 }
 
-defineExpose({ flyToStation, resetView })
+defineExpose({ flyToStation, flyToCoords, resetView })
 
 onMounted(async () => {
   if (!mapContainer.value) return
@@ -347,6 +423,7 @@ onMounted(async () => {
   map.on('load', async () => {
     await loadGeoLayers()
     syncMarkers()
+    syncPumpMarkers()
   })
 })
 
@@ -355,6 +432,10 @@ onBeforeUnmount(() => {
     marker.remove()
   }
   markers.clear()
+  for (const marker of pumpMarkers.values()) {
+    marker.remove()
+  }
+  pumpMarkers.clear()
   map?.remove()
   map = null
 })
@@ -363,6 +444,14 @@ watch(
   () => [props.stations, props.selectedId],
   () => {
     syncMarkers()
+  },
+  { deep: false }
+)
+
+watch(
+  () => [props.pumps, props.selectedPumpId],
+  () => {
+    syncPumpMarkers()
   },
   { deep: false }
 )
@@ -480,5 +569,47 @@ watch(
 .river-pill-label.always-visible,
 .river-marker-btn:hover .river-pill-label {
   display: inline-flex;
+}
+
+.pump-marker-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.pump-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1.5px solid #2c5282;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.pump-marker-btn:hover .pump-badge,
+.pump-badge.is-selected {
+  transform: scale(1.2);
+  border-color: #93c5fd;
+}
+
+.pump-turbine-svg {
+  width: 14px;
+  height: 14px;
+  animation: payungSpin 2.4s linear infinite;
+}
+
+@keyframes payungSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 </style>

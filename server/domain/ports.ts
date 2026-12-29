@@ -1,4 +1,4 @@
-import type { RiverSourceId, RiverStation } from '../../shared/types/river'
+import type { PumpStation, RiverSourceId, RiverStation } from '../../shared/types/river'
 import type { HistoryMap } from './timeline'
 
 export type GeoLayerKind = 'rivers' | 'watersheds'
@@ -12,6 +12,10 @@ export interface RiverSourcePort {
   readonly id: RiverSourceId
   readonly label: string
   fetchStations(): Promise<RiverStation[]>
+}
+
+export interface PumpSourcePort {
+  fetchPumps(): Promise<PumpStation[]>
 }
 
 export interface HistoryRepositoryPort {

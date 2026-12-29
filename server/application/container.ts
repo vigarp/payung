@@ -8,11 +8,14 @@ import { BbwsSourceAdapter } from '../infrastructure/sources/bbws.adapter'
 import { DsdaSourceAdapter } from '../infrastructure/sources/dsda.adapter'
 import { EwsCilicisSourceAdapter } from '../infrastructure/sources/ewscilicis.adapter'
 import { EwsGeoJsonAdapter } from '../infrastructure/sources/geojson.adapter'
+import { JakartaPumpAdapter } from '../infrastructure/sources/pumps.adapter'
 import { GeoLayerService } from './geoLayer.service'
+import { PumpMonitorService } from './pumpMonitor.service'
 import { RiverMonitorService } from './riverMonitor.service'
 
 export interface AppContainer {
   readonly riverMonitor: RiverMonitorService
+  readonly pumpMonitor: PumpMonitorService
   readonly geoLayers: GeoLayerService
 }
 
@@ -42,9 +45,11 @@ export function getAppContainer(): AppContainer {
   const historyRepo = new FileHistoryRepository(dataDir)
   const geoCacheRepo = new FileGeoJsonCacheRepository(dataDir)
   const geoSource = new EwsGeoJsonAdapter(http)
+  const pumpSource = new JakartaPumpAdapter(http)
 
   singleton = {
     riverMonitor: new RiverMonitorService(sources, historyRepo),
+    pumpMonitor: new PumpMonitorService(pumpSource),
     geoLayers: new GeoLayerService(geoSource, geoCacheRepo)
   }
 
