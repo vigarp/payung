@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import type {
+  FloodsResponse,
   NowcastResponse,
   Pjt2Response,
   PumpStation,
   PumpsResponse,
+  RainStation,
+  RainResponse,
   RiverStation,
   StationsResponse
 } from '~/shared/types/river'
 import { filterStations } from '~/utils/riverFilter'
-import { formatTimeWib, formatWaterValueFixed1 } from '~/utils/riverFormat'
+import { formatNumberFixed1, formatTimeWib, formatWaterValueFixed1 } from '~/utils/riverFormat'
 
 const { isOffline, canInstall, installApp } = usePwa()
 
@@ -61,15 +64,33 @@ const { data: pjt2Data, refresh: refreshPjt2 } = await useFetch<Pjt2Response>('/
   })
 })
 
+const { data: rainData, refresh: refreshRain } = await useFetch<RainResponse>('/api/rain', {
+  default: () => ({
+    updatedAt: '',
+    summary: { total: 0, online: 0, raining: 0, heavy: 0 },
+    stations: []
+  })
+})
+
+const { data: floodsData, refresh: refreshFloods } = await useFetch<FloodsResponse>('/api/floods', {
+  default: () => ({
+    updatedAt: '',
+    activeCount: 0,
+    areas: []
+  })
+})
+
 const mapRef = ref<{
   flyToStation: (s: RiverStation) => void
   flyToCoords: (lat: number, lng: number) => void
   resetView: () => void
 } | null>(null)
 
+const activeMode = ref<'river' | 'rain'>('river')
 const search = ref('')
 const selectedId = ref<string | null>(null)
 const selectedPumpId = ref<string | null>(null)
+const selectedRainId = ref<string | null>(null)
 const isRefreshing = ref(false)
 const mobilePanelOpen = ref(false)
 
@@ -81,6 +102,13 @@ const filteredStations = computed(() =>
   })
 )
 
+const filteredRainStations = computed(() => {
+  const list = rainData.value?.stations || []
+  const q = search.value.trim().toLowerCase()
+  if (!q) return list
+  return list.filter(s => `${s.name} ${s.watershed || ''} ${s.region || ''}`.toLowerCase().includes(q))
+})
+
 const selectedStation = computed(() => {
   if (!selectedId.value) return null
   return (data.value?.stations || []).find(s => s.id === selectedId.value) || null
@@ -91,8 +119,21 @@ const selectedPump = computed(() => {
   return (pumpsData.value?.pumps || []).find(p => p.id === selectedPumpId.value) || null
 })
 
+const selectedRain = computed(() => {
+  if (!selectedRainId.value) return null
+  return (rainData.value?.stations || []).find(s => s.id === selectedRainId.value) || null
+})
+
+function switchMode(mode: 'river' | 'rain') {
+  activeMode.value = mode
+  selectedId.value = null
+  selectedPumpId.value = null
+  selectedRainId.value = null
+}
+
 function selectStation(station: RiverStation) {
   selectedPumpId.value = null
+  selectedRainId.value = null
   selectedId.value = station.id
   mobilePanelOpen.value = false
   mapRef.value?.flyToStation(station)
@@ -100,9 +141,18 @@ function selectStation(station: RiverStation) {
 
 function selectPump(pump: PumpStation) {
   selectedId.value = null
+  selectedRainId.value = null
   selectedPumpId.value = pump.id
   mobilePanelOpen.value = false
   mapRef.value?.flyToCoords(pump.lat, pump.lng)
+}
+
+function selectRainStation(station: RainStation) {
+  selectedId.value = null
+  selectedPumpId.value = null
+  selectedRainId.value = station.id
+  mobilePanelOpen.value = false
+  mapRef.value?.flyToCoords(station.lat, station.lng)
 }
 
 async function handleManualRefresh() {
@@ -110,9 +160,31 @@ async function handleManualRefresh() {
   isRefreshing.value = true
   try {
     await $fetch('/api/refresh', { method: 'POST' })
-    await Promise.all([refresh(), refreshPumps(), refreshNowcast(), refreshPjt2()])
+    await Promise.all([
+      refresh(),
+      refreshPumps(),
+      refreshNowcast(),
+      refreshPjt2(),
+      refreshRain(),
+      refreshFloods()
+    ])
   } finally {
     isRefreshing.value = false
+  }
+}
+
+function rainDotClass(intensity: RainStation['intensity']): string {
+  switch (intensity) {
+    case 'extreme':
+      return 'bg-red-500'
+    case 'heavy':
+      return 'bg-orange-500'
+    case 'moderate':
+      return 'bg-amber-400'
+    case 'light':
+      return 'bg-sky-400'
+    default:
+      return 'bg-slate-600'
   }
 }
 
@@ -179,13 +251,18 @@ onBeforeUnmount(() => {
     <ClientOnly>
       <RiverMap
         ref="mapRef"
+        :mode="activeMode"
         :stations="filteredStations"
+        :rain-stations="filteredRainStations"
         :pumps="pumpsData?.pumps || []"
         :nowcast-alerts="nowcastData?.alerts || []"
+        :flood-areas="floodsData?.areas || []"
         :selected-id="selectedId"
         :selected-pump-id="selectedPumpId"
+        :selected-rain-id="selectedRainId"
         @select="selectStation"
         @select-pump="selectPump"
+        @select-rain="selectRainStation"
       />
       <template #fallback>
         <div class="flex h-full w-full items-center justify-center bg-[#0b1120] text-sm text-slate-400">
@@ -309,11 +386,52 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <!-- Search -->
-      <div class="border-b border-slate-800/90 px-4 py-3">
+      <!-- Mode Tabs (Sungai | Hujan) + Search -->
+      <div class="space-y-2.5 border-b border-slate-800/90 px-4 py-3">
+        <div
+          class="grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-950/70 p-1"
+          role="tablist"
+          aria-label="Mode pantauan"
+        >
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeMode === 'river'"
+            class="min-h-[32px] rounded-lg px-2.5 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            :class="
+              activeMode === 'river'
+                ? 'bg-slate-800 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            "
+            @click="switchMode('river')"
+          >
+            Sungai
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeMode === 'rain'"
+            class="inline-flex min-h-[32px] items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            :class="
+              activeMode === 'rain'
+                ? 'bg-slate-800 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            "
+            @click="switchMode('rain')"
+          >
+            <span>Hujan</span>
+            <span
+              v-if="(rainData?.summary.raining || 0) > 0"
+              class="rounded-full bg-sky-500/20 px-1.5 py-0.5 font-mono-num text-[10px] text-sky-300"
+            >
+              {{ rainData?.summary.raining }}
+            </span>
+          </button>
+        </div>
+
         <div class="flex items-center gap-2">
           <div class="relative flex-1">
-            <label for="station-search" class="sr-only">Cari pos pantau sungai</label>
+            <label for="station-search" class="sr-only">Cari pos pantau</label>
             <svg
               class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
               aria-hidden="true"
@@ -328,62 +446,104 @@ onBeforeUnmount(() => {
               id="station-search"
               v-model="search"
               type="search"
-              placeholder="Cari pos, sungai, atau DAS..."
+              :placeholder="activeMode === 'river' ? 'Cari pos, sungai, atau DAS...' : 'Cari pos hujan atau DAS...'"
               class="w-full rounded-xl border border-slate-700/90 bg-slate-950/70 py-2 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
             />
           </div>
           <span class="shrink-0 text-[11px] font-medium text-slate-400 font-mono-num">
-            {{ filteredStations.length }} pos
+            {{ activeMode === 'river' ? filteredStations.length : filteredRainStations.length }} pos
           </span>
         </div>
       </div>
 
-      <!-- Station List -->
+      <!-- Station List (River or Rain) -->
       <div class="flex-1 overflow-y-auto px-3 py-2 thin-scroll" aria-label="Daftar pos pantau">
-        <div v-if="pending && !filteredStations.length" class="py-10 text-center text-xs text-slate-400">
-          Mengambil data pos pantau Jabodetabek…
-        </div>
+        <template v-if="activeMode === 'river'">
+          <div v-if="pending && !filteredStations.length" class="py-10 text-center text-xs text-slate-400">
+            Mengambil data pos pantau Jabodetabek…
+          </div>
 
-        <div v-else-if="!filteredStations.length" class="py-10 text-center text-xs text-slate-400">
-          Tidak ada pos yang cocok dengan filter saat ini.
-        </div>
+          <div v-else-if="!filteredStations.length" class="py-10 text-center text-xs text-slate-400">
+            Tidak ada pos yang cocok dengan filter saat ini.
+          </div>
 
-        <ul v-else class="space-y-1">
-          <li v-for="s in filteredStations" :key="s.id">
-            <button
-              type="button"
-              class="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-              :class="
-                selectedId === s.id
-                  ? 'border-sky-500/60 bg-sky-500/15'
-                  : 'border-transparent hover:border-slate-800 hover:bg-slate-800/60'
-              "
-              @click="selectStation(s)"
-            >
-              <div class="flex min-w-0 items-center gap-2.5">
-                <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="statusDotClass(s.status)" aria-hidden="true" />
-                <div class="min-w-0">
-                  <div class="truncate text-xs font-semibold text-slate-100">{{ s.name }}</div>
-                  <div class="truncate text-[11px] text-slate-400">
-                    {{ s.watershed || s.region || s.sourceLabel }}
+          <ul v-else class="space-y-1">
+            <li v-for="s in filteredStations" :key="s.id">
+              <button
+                type="button"
+                class="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                :class="
+                  selectedId === s.id
+                    ? 'border-sky-500/60 bg-sky-500/15'
+                    : 'border-transparent hover:border-slate-800 hover:bg-slate-800/60'
+                "
+                @click="selectStation(s)"
+              >
+                <div class="flex min-w-0 items-center gap-2.5">
+                  <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="statusDotClass(s.status)" aria-hidden="true" />
+                  <div class="min-w-0">
+                    <div class="truncate text-xs font-semibold text-slate-100">{{ s.name }}</div>
+                    <div class="truncate text-[11px] text-slate-400">
+                      {{ s.watershed || s.region || s.sourceLabel }}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div class="shrink-0 text-right">
-                <div class="font-mono-num text-xs font-bold text-white">
-                  {{ formatWaterValueFixed1(s.value, s.unit) }}
+                <div class="shrink-0 text-right">
+                  <div class="font-mono-num text-xs font-bold text-white">
+                    {{ formatWaterValueFixed1(s.value, s.unit) }}
+                  </div>
+                  <span
+                    class="mt-0.5 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                    :class="statusPillClass(s.status)"
+                  >
+                    {{ s.statusLabel }}
+                  </span>
                 </div>
-                <span
-                  class="mt-0.5 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-                  :class="statusPillClass(s.status)"
-                >
-                  {{ s.statusLabel }}
-                </span>
-              </div>
-            </button>
-          </li>
-        </ul>
+              </button>
+            </li>
+          </ul>
+        </template>
+
+        <template v-else>
+          <div v-if="!filteredRainStations.length" class="py-10 text-center text-xs text-slate-400">
+            Tidak ada pos hujan yang cocok.
+          </div>
+
+          <ul v-else class="space-y-1">
+            <li v-for="r in filteredRainStations" :key="r.id">
+              <button
+                type="button"
+                class="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                :class="
+                  selectedRainId === r.id
+                    ? 'border-sky-500/60 bg-sky-500/15'
+                    : 'border-transparent hover:border-slate-800 hover:bg-slate-800/60'
+                "
+                @click="selectRainStation(r)"
+              >
+                <div class="flex min-w-0 items-center gap-2.5">
+                  <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="rainDotClass(r.intensity)" aria-hidden="true" />
+                  <div class="min-w-0">
+                    <div class="truncate text-xs font-semibold text-slate-100">{{ r.name }}</div>
+                    <div class="truncate text-[11px] text-slate-400">
+                      {{ r.watershed || r.region || 'EWS PU (ARR)' }}
+                    </div>
+                  </div>
+                </div>
+
+                <div class="shrink-0 text-right">
+                  <div class="font-mono-num text-xs font-bold text-white">
+                    {{ formatNumberFixed1(r.rainfall1h) }} mm
+                  </div>
+                  <div class="text-[10px] text-slate-400">
+                    {{ r.intensityLabel }}
+                  </div>
+                </div>
+              </button>
+            </li>
+          </ul>
+        </template>
       </div>
 
       <!-- PJT II Compact Panel (PAM DKI & Kali Bekasi) -->
@@ -403,12 +563,12 @@ onBeforeUnmount(() => {
           </span>
         </div>
         <p class="leading-relaxed text-slate-400">
-          DSDA DKI · Kemen PU / BBWS · PJT II · BMKG · © OpenStreetMap / OpenFreeMap
+          DSDA DKI · Kemen PU / BBWS · PJT II · BMKG · PetaBencana · © OpenStreetMap / OpenFreeMap
         </p>
       </footer>
     </aside>
 
-    <!-- Floating Detail Card (River Station or Flood Pump) -->
+    <!-- Floating Detail Card (River Station, Flood Pump, or Rain Gauge) -->
     <Transition
       enter-active-class="transition duration-200 ease-out"
       enter-from-class="opacity-0 translate-y-2"
@@ -418,11 +578,12 @@ onBeforeUnmount(() => {
       leave-to-class="opacity-0 translate-y-2"
     >
       <div
-        v-if="selectedStation || selectedPump"
+        v-if="selectedStation || selectedPump || selectedRain"
         class="fixed bottom-16 left-3 right-3 z-30 md:bottom-auto md:left-[368px] md:right-auto md:top-3 md:w-[356px]"
       >
         <StationDetailCard v-if="selectedStation" :station="selectedStation" @close="selectedId = null" />
         <PumpDetailCard v-else-if="selectedPump" :pump="selectedPump" @close="selectedPumpId = null" />
+        <RainDetailCard v-else-if="selectedRain" :station="selectedRain" @close="selectedRainId = null" />
       </div>
     </Transition>
   </main>

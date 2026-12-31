@@ -4,7 +4,8 @@ export default defineNitroPlugin(() => {
   const config = useRuntimeConfig()
   const intervalMinutes = Math.max(5, Number(config.pollIntervalMinutes) || 10)
   const intervalMs = intervalMinutes * 60 * 1000
-  const { riverMonitor, pumpMonitor, nowcastMonitor, pjt2Monitor } = getAppContainer()
+  const { riverMonitor, pumpMonitor, nowcastMonitor, pjt2Monitor, rainMonitor, floodMonitor } =
+    getAppContainer()
 
   const pollAll = () => {
     riverMonitor.refresh(true).catch(err => {
@@ -18,6 +19,12 @@ export default defineNitroPlugin(() => {
     })
     pjt2Monitor.refresh(true).catch(err => {
       console.warn('[payung] pjt2 poll failed:', err)
+    })
+    rainMonitor.refresh(true).catch(err => {
+      console.warn('[payung] rain poll failed:', err)
+    })
+    floodMonitor.refresh(true).catch(err => {
+      console.warn('[payung] flood poll failed:', err)
     })
   }
 

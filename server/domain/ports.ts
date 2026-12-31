@@ -1,7 +1,9 @@
 import type {
+  FloodArea,
   NowcastAlert,
   Pjt2Reading,
   PumpStation,
+  RainStation,
   RiverSourceId,
   RiverStation
 } from '../../shared/types/river'
@@ -30,6 +32,14 @@ export interface NowcastSourcePort {
 
 export interface Pjt2SourcePort {
   fetchReadings(): Promise<Pjt2Reading[]>
+}
+
+export interface RainSourcePort {
+  fetchRainStations(): Promise<RainStation[]>
+}
+
+export interface FloodSourcePort {
+  fetchFloodAreas(): Promise<FloodArea[]>
 }
 
 export interface HistoryRepositoryPort {

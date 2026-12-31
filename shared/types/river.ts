@@ -141,3 +141,47 @@ export interface Pjt2Response {
   totalPamDebit: number
   readings: Pjt2Reading[]
 }
+
+export type RainIntensity = 'dry' | 'light' | 'moderate' | 'heavy' | 'extreme'
+
+export interface RainStation {
+  id: string
+  name: string
+  lat: number
+  lng: number
+  rainfall1h: number
+  rainfallDaily: number
+  intensity: RainIntensity
+  intensityLabel: string
+  watershed: string | null
+  region: string | null
+  online: boolean
+  readingAt: string | null
+}
+
+export interface RainResponse {
+  updatedAt: string
+  summary: {
+    total: number
+    online: number
+    raining: number
+    heavy: number
+  }
+  stations: RainStation[]
+}
+
+export interface FloodArea {
+  id: string
+  areaName: string
+  parentName: string | null
+  cityName: string | null
+  state: number
+  lastUpdated: string | null
+  coordinates: Array<Array<[number, number]>>
+}
+
+export interface FloodsResponse {
+  updatedAt: string
+  activeCount: number
+  areas: FloodArea[]
+}

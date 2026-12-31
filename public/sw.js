@@ -59,6 +59,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/api/pumps') ||
     url.pathname.startsWith('/api/nowcast') ||
     url.pathname.startsWith('/api/pjt2') ||
+    url.pathname.startsWith('/api/rain') ||
+    url.pathname.startsWith('/api/floods') ||
     request.mode === 'navigate'
   ) {
     event.respondWith(

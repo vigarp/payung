@@ -1,20 +1,37 @@
 <script setup lang="ts">
 import type maplibregl from 'maplibre-gl'
 import { JABODETABEK_MAP_DEFAULT } from '~/shared/constants/jabodetabek'
-import type { NowcastAlert, PumpStation, RiverStation } from '~/shared/types/river'
-import { formatWaterValueFixed1, getFillRatio, getStatusHexColor } from '~/utils/riverFormat'
+import type {
+  FloodArea,
+  NowcastAlert,
+  PumpStation,
+  RainIntensity,
+  RainStation,
+  RiverStation
+} from '~/shared/types/river'
+import {
+  formatNumberFixed1,
+  formatWaterValueFixed1,
+  getFillRatio,
+  getStatusHexColor
+} from '~/utils/riverFormat'
 
 const props = defineProps<{
+  mode: 'river' | 'rain'
   stations: RiverStation[]
+  rainStations: RainStation[]
   pumps: PumpStation[]
   nowcastAlerts: NowcastAlert[]
+  floodAreas: FloodArea[]
   selectedId: string | null
   selectedPumpId: string | null
+  selectedRainId: string | null
 }>()
 
 const emit = defineEmits<{
   select: [station: RiverStation]
   selectPump: [pump: PumpStation]
+  selectRain: [station: RainStation]
 }>()
 
 const mapContainer = ref<HTMLDivElement | null>(null)
@@ -22,6 +39,7 @@ let mapLib: typeof maplibregl | null = null
 let map: maplibregl.Map | null = null
 const markers = new Map<string, maplibregl.Marker>()
 const pumpMarkers = new Map<string, maplibregl.Marker>()
+const rainMarkers = new Map<string, maplibregl.Marker>()
 
 /**
  * Minimalist dark administrative vector style powered by OpenFreeMap (zero API key).
@@ -212,6 +230,8 @@ function syncMarkers() {
   }
   markers.clear()
 
+  if (props.mode !== 'river') return
+
   for (const station of props.stations) {
     const isSelected = station.id === props.selectedId
     const el = buildSafeMarkerElement(station, isSelected)
@@ -219,6 +239,80 @@ function syncMarkers() {
       .setLngLat([station.lng, station.lat])
       .addTo(map)
     markers.set(station.id, marker)
+  }
+}
+
+function getRainColor(intensity: RainIntensity): string {
+  switch (intensity) {
+    case 'extreme':
+      return '#ef4444'
+    case 'heavy':
+      return '#f97316'
+    case 'moderate':
+      return '#fbbf24'
+    case 'light':
+      return '#38bdf8'
+    default:
+      return '#475569'
+  }
+}
+
+function buildSafeRainElement(station: RainStation, isSelected: boolean): HTMLButtonElement {
+  const btn = document.createElement('button')
+  btn.type = 'button'
+  btn.className = 'rain-marker-btn'
+  btn.setAttribute(
+    'aria-label',
+    `${station.name}: ${formatNumberFixed1(station.rainfall1h)} mm/jam (${station.intensityLabel})`
+  )
+
+  const color = getRainColor(station.intensity)
+  const isRaining = station.intensity !== 'dry'
+
+  const wrap = document.createElement('span')
+  wrap.className = `rain-marker-wrap${isSelected ? ' is-selected' : ''}`
+
+  const dot = document.createElement('span')
+  dot.className = `rain-dot${isRaining ? ' is-active' : ''}`
+  dot.style.backgroundColor = color
+  dot.style.borderColor = isSelected ? '#f8fafc' : '#0f172a'
+  wrap.appendChild(dot)
+
+  if (isRaining || isSelected) {
+    const pill = document.createElement('span')
+    pill.className = 'rain-pill'
+    pill.style.borderColor = isRaining ? color : '#475569'
+    pill.textContent = `${formatNumberFixed1(station.rainfall1h)} mm`
+    wrap.appendChild(pill)
+  }
+
+  btn.appendChild(wrap)
+
+  btn.addEventListener('click', e => {
+    e.stopPropagation()
+    emit('selectRain', station)
+  })
+
+  return btn
+}
+
+function syncRainMarkers() {
+  if (!map || !mapLib) return
+
+  for (const marker of rainMarkers.values()) {
+    marker.remove()
+  }
+  rainMarkers.clear()
+
+  if (props.mode !== 'rain') return
+
+  for (const station of props.rainStations) {
+    const isSelected = station.id === props.selectedRainId
+    const el = buildSafeRainElement(station, isSelected)
+    const marker = new mapLib.Marker({ element: el, anchor: 'center' })
+      .setLngLat([station.lng, station.lat])
+      .addTo(map)
+    rainMarkers.set(station.id, marker)
   }
 }
 
@@ -278,6 +372,8 @@ function syncPumpMarkers() {
     marker.remove()
   }
   pumpMarkers.clear()
+
+  if (props.mode !== 'river') return
 
   for (const pump of props.pumps) {
     if (!pump.isActive) continue
@@ -439,6 +535,79 @@ function syncNowcastLayer() {
   )
 }
 
+function buildFloodGeoJson(areas: readonly FloodArea[]): GeoJSON.FeatureCollection {
+  const features: GeoJSON.Feature[] = []
+  for (const area of areas) {
+    for (const ring of area.coordinates) {
+      if (ring.length < 3) continue
+      const closed =
+        ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
+          ? ring
+          : [...ring, ring[0]]
+      features.push({
+        type: 'Feature',
+        properties: { id: area.id, name: area.areaName, state: area.state },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [closed]
+        }
+      })
+    }
+  }
+  return { type: 'FeatureCollection', features }
+}
+
+function syncFloodLayer() {
+  if (!map) return
+  const geo = buildFloodGeoJson(props.floodAreas)
+  const existing = map.getSource('petabencana-floods') as maplibregl.GeoJSONSource | undefined
+  if (existing) {
+    existing.setData(geo)
+    return
+  }
+
+  const beforeLabelId = map.getLayer('place-village-kelurahan') ? 'place-village-kelurahan' : undefined
+  map.addSource('petabencana-floods', {
+    type: 'geojson',
+    data: geo
+  })
+  map.addLayer(
+    {
+      id: 'petabencana-floods-fill',
+      type: 'fill',
+      source: 'petabencana-floods',
+      paint: {
+        'fill-color': [
+          'match',
+          ['get', 'state'],
+          4,
+          '#dc2626',
+          3,
+          '#ea580c',
+          2,
+          '#f59e0b',
+          '#38bdf8'
+        ],
+        'fill-opacity': 0.35
+      }
+    },
+    beforeLabelId
+  )
+  map.addLayer(
+    {
+      id: 'petabencana-floods-outline',
+      type: 'line',
+      source: 'petabencana-floods',
+      paint: {
+        'line-color': '#fca5a5',
+        'line-width': 1.2,
+        'line-opacity': 0.8
+      }
+    },
+    beforeLabelId
+  )
+}
+
 function flyToCoords(lat: number, lng: number) {
   if (!map) return
   map.flyTo({
@@ -488,26 +657,26 @@ onMounted(async () => {
   map.on('load', async () => {
     await loadGeoLayers()
     syncNowcastLayer()
+    syncFloodLayer()
     syncMarkers()
     syncPumpMarkers()
+    syncRainMarkers()
   })
 })
 
 onBeforeUnmount(() => {
-  for (const marker of markers.values()) {
-    marker.remove()
-  }
+  for (const marker of markers.values()) marker.remove()
   markers.clear()
-  for (const marker of pumpMarkers.values()) {
-    marker.remove()
-  }
+  for (const marker of pumpMarkers.values()) marker.remove()
   pumpMarkers.clear()
+  for (const marker of rainMarkers.values()) marker.remove()
+  rainMarkers.clear()
   map?.remove()
   map = null
 })
 
 watch(
-  () => [props.stations, props.selectedId],
+  () => [props.mode, props.stations, props.selectedId],
   () => {
     syncMarkers()
   },
@@ -515,9 +684,17 @@ watch(
 )
 
 watch(
-  () => [props.pumps, props.selectedPumpId],
+  () => [props.mode, props.pumps, props.selectedPumpId],
   () => {
     syncPumpMarkers()
+  },
+  { deep: false }
+)
+
+watch(
+  () => [props.mode, props.rainStations, props.selectedRainId],
+  () => {
+    syncRainMarkers()
   },
   { deep: false }
 )
@@ -526,6 +703,14 @@ watch(
   () => props.nowcastAlerts,
   () => {
     syncNowcastLayer()
+  },
+  { deep: false }
+)
+
+watch(
+  () => props.floodAreas,
+  () => {
+    syncFloodLayer()
   },
   { deep: false }
 )
@@ -685,5 +870,50 @@ watch(
   to {
     transform: rotate(360deg);
   }
+}
+
+.rain-marker-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.rain-marker-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rain-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  border: 1.5px solid #0f172a;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease;
+}
+
+.rain-dot.is-active {
+  width: 12px;
+  height: 12px;
+}
+
+.rain-marker-btn:hover .rain-dot,
+.rain-marker-wrap.is-selected .rain-dot {
+  transform: scale(1.3);
+}
+
+.rain-pill {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid #38bdf8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  color: #f8fafc;
+  white-space: nowrap;
+  pointer-events: none;
 }
 </style>
