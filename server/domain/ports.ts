@@ -1,4 +1,10 @@
-import type { NowcastAlert, PumpStation, RiverSourceId, RiverStation } from '../../shared/types/river'
+import type {
+  NowcastAlert,
+  Pjt2Reading,
+  PumpStation,
+  RiverSourceId,
+  RiverStation
+} from '../../shared/types/river'
 import type { HistoryMap } from './timeline'
 
 export type GeoLayerKind = 'rivers' | 'watersheds'
@@ -20,6 +26,10 @@ export interface PumpSourcePort {
 
 export interface NowcastSourcePort {
   fetchAlerts(): Promise<NowcastAlert[]>
+}
+
+export interface Pjt2SourcePort {
+  fetchReadings(): Promise<Pjt2Reading[]>
 }
 
 export interface HistoryRepositoryPort {

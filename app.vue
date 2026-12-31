@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {
   NowcastResponse,
+  Pjt2Response,
   PumpStation,
   PumpsResponse,
   RiverStation,
@@ -49,6 +50,14 @@ const { data: nowcastData, refresh: refreshNowcast } = await useFetch<NowcastRes
     updatedAt: '',
     activeCount: 0,
     alerts: []
+  })
+})
+
+const { data: pjt2Data, refresh: refreshPjt2 } = await useFetch<Pjt2Response>('/api/pjt2', {
+  default: () => ({
+    updatedAt: '',
+    totalPamDebit: 0,
+    readings: []
   })
 })
 
@@ -101,7 +110,7 @@ async function handleManualRefresh() {
   isRefreshing.value = true
   try {
     await $fetch('/api/refresh', { method: 'POST' })
-    await Promise.all([refresh(), refreshPumps(), refreshNowcast()])
+    await Promise.all([refresh(), refreshPumps(), refreshNowcast(), refreshPjt2()])
   } finally {
     isRefreshing.value = false
   }
@@ -377,6 +386,9 @@ onBeforeUnmount(() => {
         </ul>
       </div>
 
+      <!-- PJT II Compact Panel (PAM DKI & Kali Bekasi) -->
+      <Pjt2Panel :data="pjt2Data" />
+
       <!-- Footer -->
       <footer class="border-t border-slate-800/90 bg-slate-950/60 px-4 py-2.5 text-[11px] text-slate-400">
         <div class="mb-1 flex flex-wrap items-center gap-2.5">
@@ -391,7 +403,7 @@ onBeforeUnmount(() => {
           </span>
         </div>
         <p class="leading-relaxed text-slate-400">
-          DSDA DKI Jakarta · Kemen PU / BBWS · BMKG · © OpenStreetMap / OpenFreeMap
+          DSDA DKI · Kemen PU / BBWS · PJT II · BMKG · © OpenStreetMap / OpenFreeMap
         </p>
       </footer>
     </aside>

@@ -5,7 +5,8 @@ export const ALLOWED_UPSTREAM_HOSTS: ReadonlySet<string> = new Set([
   'ewscilicis.id',
   'hkabbwscc.higertech.com',
   'sisteminformasibanjir.jakarta.go.id',
-  'www.bmkg.go.id'
+  'www.bmkg.go.id',
+  'jasatirta2.co.id'
 ])
 
 const DEFAULT_TIMEOUT_MS = 15_000

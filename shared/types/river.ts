@@ -123,3 +123,21 @@ export interface NowcastResponse {
   activeCount: number
   alerts: NowcastAlert[]
 }
+
+export type Pjt2Category = 'pam' | 'weir'
+
+export interface Pjt2Reading {
+  id: string
+  location: string
+  metric: string
+  value: number
+  unit: string
+  category: Pjt2Category
+  timestampLabel: string | null
+}
+
+export interface Pjt2Response {
+  updatedAt: string
+  totalPamDebit: number
+  readings: Pjt2Reading[]
+}

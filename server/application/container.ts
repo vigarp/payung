@@ -10,9 +10,11 @@ import { BmkgNowcastAdapter } from '../infrastructure/sources/bmkgNowcast.adapte
 import { DsdaSourceAdapter } from '../infrastructure/sources/dsda.adapter'
 import { EwsCilicisSourceAdapter } from '../infrastructure/sources/ewscilicis.adapter'
 import { EwsGeoJsonAdapter } from '../infrastructure/sources/geojson.adapter'
+import { Pjt2HidrologiAdapter } from '../infrastructure/sources/pjt2.adapter'
 import { JakartaPumpAdapter } from '../infrastructure/sources/pumps.adapter'
 import { GeoLayerService } from './geoLayer.service'
 import { NowcastMonitorService } from './nowcastMonitor.service'
+import { Pjt2MonitorService } from './pjt2Monitor.service'
 import { PumpMonitorService } from './pumpMonitor.service'
 import { RiverMonitorService } from './riverMonitor.service'
 
@@ -20,6 +22,7 @@ export interface AppContainer {
   readonly riverMonitor: RiverMonitorService
   readonly pumpMonitor: PumpMonitorService
   readonly nowcastMonitor: NowcastMonitorService
+  readonly pjt2Monitor: Pjt2MonitorService
   readonly geoLayers: GeoLayerService
 }
 
@@ -70,6 +73,7 @@ export function getAppContainer(): AppContainer {
   const geoSource = new EwsGeoJsonAdapter(http)
   const pumpSource = new JakartaPumpAdapter(http)
   const nowcastSource = new BmkgNowcastAdapter(http)
+  const pjt2Source = new Pjt2HidrologiAdapter(http)
   const notifier = new TelegramAlertNotifier({
     botToken: settings.telegramBotToken,
     chatId: settings.telegramChatId
@@ -86,6 +90,7 @@ export function getAppContainer(): AppContainer {
       notifier,
       publicUrl: settings.publicUrl
     }),
+    pjt2Monitor: new Pjt2MonitorService(pjt2Source),
     geoLayers: new GeoLayerService(geoSource, geoCacheRepo)
   }
 
