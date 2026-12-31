@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { parsePetaBencanaTopoJson } from '../../server/domain/floods'
-import { classifyRainIntensity, normalizeEwsArr } from '../../server/domain/rainfall'
+import {
+  classifyRainIntensity,
+  mergeRainStations,
+  normalizeBbwsArr,
+  normalizeEwsArr
+} from '../../server/domain/rainfall'
 
 describe('rainfall domain logic', () => {
   it('classifies rainfall intensity accurately', () => {
@@ -81,6 +86,103 @@ describe('rainfall domain logic', () => {
       readingAt: '2026-12-31T11:25:00+07:00',
       region: 'Bogor Timur, Kota Bogor'
     })
+  })
+
+  it('normalizes BBWS ARR & AWLR_ARR rows and merges without duplicating nearby EWS stations', () => {
+    const bbws = normalizeBbwsArr([
+      {
+        id: 'b1',
+        slug: 'kalijodo',
+        type: 'ARR',
+        name: 'POS ARR RTH KALIJODO',
+        watershedName: 'DAS CILIWUNG',
+        latitude: -6.1428,
+        longitude: 106.7902,
+        lastData: '6.5',
+        lastReading: '2026-12-31T20:00:00Z',
+        deviceStatus: 'online'
+      },
+      {
+        id: 'b2',
+        type: 'AWLR_ARR',
+        name: 'POS AWLR DAN ARR INLET SUDETAN',
+        latitude: -6.233,
+        longitude: 106.8658,
+        lastData: '1.45||2.5',
+        lastReading: '2026-12-31T20:00:00',
+        deviceStatus: 'online'
+      },
+      {
+        id: 'b3',
+        type: 'ARR',
+        name: 'ARR CIMANCERI',
+        latitude: -6.3626,
+        longitude: 106.4623,
+        lastData: 0,
+        deviceStatus: 'offline'
+      },
+      {
+        id: 'b4',
+        type: 'ARR',
+        name: 'ARR INVALID DATA',
+        latitude: -6.2,
+        longitude: 106.7,
+        lastData: null,
+        deviceStatus: 'online'
+      },
+      {
+        id: 'b5',
+        type: 'AWLR',
+        name: 'POS AWLR ONLY',
+        latitude: -6.2,
+        longitude: 106.8,
+        lastData: '1.2',
+        deviceStatus: 'online'
+      },
+      {
+        id: 'b6',
+        type: 'ARR',
+        name: 'POS ARR OUTSIDE',
+        latitude: -7.9,
+        longitude: 110.4,
+        lastData: '5.0',
+        deviceStatus: 'online'
+      }
+    ])
+
+    expect(bbws).toHaveLength(4)
+    expect(bbws[0]).toMatchObject({
+      id: 'bbws-arr-kalijodo',
+      name: 'RTH Kalijodo',
+      rainfall1h: 6.5,
+      intensity: 'moderate',
+      online: true
+    })
+    expect(bbws[1]).toMatchObject({
+      id: 'bbws-arr-b2',
+      name: 'Inlet Sudetan',
+      rainfall1h: 2.5,
+      intensity: 'light'
+    })
+
+    const ews = normalizeEwsArr([
+      {
+        id: 'e1',
+        name: 'PCH KALIJODO',
+        latitude: -6.1429,
+        longitude: 106.7902,
+        rainfall: 8,
+        rainfall_last_hour: 7,
+        status: 'online'
+      }
+    ])
+
+    const merged = mergeRainStations(ews, bbws)
+    // Kalijodo from BBWS is within 150m of EWS Kalijodo -> deduplicated
+    expect(merged).toHaveLength(4)
+    expect(merged.some(s => s.id === 'arr-e1')).toBe(true)
+    expect(merged.some(s => s.id === 'bbws-arr-kalijodo')).toBe(false)
+    expect(merged.some(s => s.id === 'bbws-arr-b2')).toBe(true)
   })
 })
 

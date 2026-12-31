@@ -1,5 +1,5 @@
 import type { RainIntensity, RainStation } from '../../shared/types/river'
-import { isInJabodetabek } from './geoBounds'
+import { haversineMeters, isInJabodetabek } from './geoBounds'
 
 export interface EwsArrRow {
   id: string
@@ -16,7 +16,7 @@ export interface EwsArrRow {
   status?: string | null
 }
 
-const UPPERCASE_WORDS = new Set(['pch', 'arr', 'das', 'dki'])
+const UPPERCASE_WORDS = new Set(['pch', 'arr', 'das', 'dki', 'rth', 'bbws'])
 
 function titleCase(str: string): string {
   return str
@@ -92,11 +92,89 @@ export function normalizeEwsArr(rows: readonly EwsArrRow[]): RainStation[] {
   }
 
   // Sort: highest 1h rainfall first, then highest daily, then alphabetical
-  stations.sort((a, b) => {
+  return sortRainStations(stations)
+}
+
+export interface BbwsArrRow {
+  id: string
+  type: string
+  name: string
+  slug?: string
+  watershedName?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  lastReading?: string | null
+  lastData?: string | number | null
+  deviceStatus?: string | null
+}
+
+function parseBbwsRainMm(type: string, raw: string | number | null | undefined): number {
+  if (raw === null || raw === undefined) return 0
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? Math.max(0, Math.round(raw * 10) / 10) : 0
+  }
+  const parts = raw.split('|').map(p => p.trim())
+  const candidate = type === 'AWLR_ARR' ? parts[2] : parts[0]
+  if (!candidate) return 0
+  const parsed = Number(candidate)
+  return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed * 10) / 10) : 0
+}
+
+export function normalizeBbwsArr(rows: readonly BbwsArrRow[]): RainStation[] {
+  const stations: RainStation[] = []
+
+  for (const row of rows) {
+    if (row.type !== 'ARR' && row.type !== 'AWLR_ARR') continue
+    const lat = Number(row.latitude)
+    const lng = Number(row.longitude)
+    if (!isInJabodetabek(lat, lng)) continue
+
+    const mm = parseBbwsRainMm(row.type, row.lastData)
+    const online = (row.deviceStatus || '').toLowerCase() === 'online'
+    const { intensity, label } = classifyRainIntensity(mm, null)
+    const cleanName = row.name.replace(/^(POS\s+)?(AWLR\s+DAN\s+)?ARR\s+/i, '')
+
+    stations.push({
+      id: `bbws-arr-${row.slug || row.id}`,
+      name: titleCase(cleanName || row.name),
+      lat,
+      lng,
+      rainfall1h: mm,
+      rainfallDaily: mm,
+      intensity,
+      intensityLabel: label,
+      watershed: row.watershedName ? titleCase(row.watershedName) : null,
+      region: 'BBWS Ciliwung-Cisadane',
+      online,
+      readingAt: toWibIso(row.lastReading)
+    })
+  }
+
+  return sortRainStations(stations)
+}
+
+export function mergeRainStations(
+  primary: readonly RainStation[],
+  secondary: readonly RainStation[]
+): RainStation[] {
+  const merged = [...primary]
+
+  for (const candidate of secondary) {
+    const duplicate = merged.some(
+      existing => haversineMeters(existing.lat, existing.lng, candidate.lat, candidate.lng) <= 150
+    )
+    if (!duplicate) {
+      merged.push(candidate)
+    }
+  }
+
+  return sortRainStations(merged)
+}
+
+function sortRainStations(stations: RainStation[]): RainStation[] {
+  return [...stations].sort((a, b) => {
     if (b.rainfall1h !== a.rainfall1h) return b.rainfall1h - a.rainfall1h
     if (b.rainfallDaily !== a.rainfallDaily) return b.rainfallDaily - a.rainfallDaily
     return a.name.localeCompare(b.name, 'id')
   })
-
-  return stations
 }

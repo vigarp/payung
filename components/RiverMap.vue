@@ -846,30 +846,40 @@ watch(
   <div class="relative h-full w-full">
     <div ref="mapContainer" class="h-full w-full" role="region" aria-label="Peta interaktif sungai Jabodetabek" />
 
-    <!-- RainViewer Radar Controls (auto-shown only in Hujan mode) -->
+    <!-- RainViewer Radar Controls & Legend (auto-shown only in Hujan mode) -->
     <div
       v-if="mode === 'rain' && radarFrames.length > 0"
-      class="pointer-events-auto fixed bottom-20 right-3 z-20 flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/90 px-2.5 py-1.5 text-xs text-slate-200 shadow-lg backdrop-blur-md md:bottom-4"
+      class="pointer-events-auto fixed bottom-20 right-3 z-20 flex flex-col gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-3 py-2 text-xs text-slate-200 shadow-lg backdrop-blur-md md:bottom-4 md:right-4"
       role="group"
       aria-label="Kontrol radar hujan"
     >
-      <button
-        type="button"
-        class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/90 text-sky-300 transition hover:bg-slate-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-        :aria-label="isRadarPlaying ? 'Jeda animasi radar hujan' : 'Putar animasi radar hujan'"
-        @click="toggleRadarPlayback"
-      >
-        <svg v-if="isRadarPlaying" class="h-3.5 w-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-          <rect x="6" y="5" width="4" height="14" rx="1" />
-          <rect x="14" y="5" width="4" height="14" rx="1" />
-        </svg>
-        <svg v-else class="h-3.5 w-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M8 5.14v14l11-7-11-7z" />
-        </svg>
-      </button>
+      <div class="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+        <span>Ringan</span>
+        <span
+          class="h-1.5 flex-1 rounded-full"
+          aria-hidden="true"
+          style="background: linear-gradient(90deg, #64748b 0%, #38bdf8 30%, #0284c7 52%, #facc15 74%, #f97316 88%, #ef4444 100%)"
+        />
+        <span>Lebat</span>
+      </div>
 
       <div class="flex items-center gap-2">
-        <span class="text-[11px] font-medium text-slate-400">Radar</span>
+        <button
+          type="button"
+          class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/90 text-sky-300 transition hover:bg-slate-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+          :aria-label="isRadarPlaying ? 'Jeda animasi radar hujan' : 'Putar animasi radar hujan'"
+          @click="toggleRadarPlayback"
+        >
+          <svg v-if="isRadarPlaying" class="h-3.5 w-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="5" width="4" height="14" rx="1" />
+            <rect x="14" y="5" width="4" height="14" rx="1" />
+          </svg>
+          <svg v-else class="h-3.5 w-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5.14v14l11-7-11-7z" />
+          </svg>
+        </button>
+
+        <span class="shrink-0 text-[11px] font-medium text-slate-400">Radar</span>
         <input
           type="range"
           min="0"
@@ -879,7 +889,7 @@ watch(
           class="h-1 w-20 cursor-pointer accent-sky-400"
           @input="onRadarSliderInput"
         >
-        <span class="min-w-[60px] text-right font-mono-num text-[11px] font-semibold text-sky-300">
+        <span class="shrink-0 whitespace-nowrap font-mono-num text-[11px] font-semibold text-sky-300">
           {{ activeRadarTimeLabel }}
         </span>
       </div>
