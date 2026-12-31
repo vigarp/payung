@@ -45,7 +45,7 @@ export class RiverMonitorService {
     this.alertCooldownMs = options.alertCooldownMs
     this.publicUrl = options.publicUrl ?? 'https://payung.vigarp.web.id'
     this.notifier = options.notifier
-    this.now = options.now ?? (() => Date.now())
+    this.now = options.now ?? Date.now
   }
 
   private async ensureHistoryLoaded(): Promise<void> {

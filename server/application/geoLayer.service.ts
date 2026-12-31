@@ -14,7 +14,7 @@ export class GeoLayerService {
     options: { ttlMs?: number; now?: () => number } = {}
   ) {
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS
-    this.now = options.now ?? (() => Date.now())
+    this.now = options.now ?? Date.now
   }
 
   async getLayer(kind: GeoLayerKind): Promise<unknown> {

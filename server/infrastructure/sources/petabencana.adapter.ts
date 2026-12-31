@@ -8,7 +8,7 @@ const PETABENCANA_BASE = 'https://data.petabencana.id/floods'
 export class PetaBencanaFloodAdapter implements FloodSourcePort {
   constructor(
     private readonly http: HttpClientPort,
-    private readonly now: () => number = () => Date.now()
+    private readonly now: () => number = Date.now
   ) {}
 
   async fetchFloodAreas(): Promise<FloodArea[]> {

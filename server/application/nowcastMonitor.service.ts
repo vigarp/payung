@@ -30,7 +30,7 @@ export class NowcastMonitorService {
     this.minRefreshIntervalMs = options.minRefreshIntervalMs ?? MIN_REFRESH_INTERVAL_MS
     this.publicUrl = options.publicUrl ?? 'https://payung.vigarp.web.id'
     this.notifier = options.notifier
-    this.now = options.now ?? (() => Date.now())
+    this.now = options.now ?? Date.now
   }
 
   async refresh(force = false): Promise<NowcastResponse> {

@@ -16,7 +16,7 @@ export class Pjt2MonitorService {
     options: { minRefreshIntervalMs?: number; now?: () => number } = {}
   ) {
     this.minRefreshIntervalMs = options.minRefreshIntervalMs ?? MIN_REFRESH_INTERVAL_MS
-    this.now = options.now ?? (() => Date.now())
+    this.now = options.now ?? Date.now
   }
 
   async refresh(force = false): Promise<Pjt2Response> {

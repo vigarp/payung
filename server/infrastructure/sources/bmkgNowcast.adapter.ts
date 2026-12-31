@@ -7,7 +7,7 @@ const BMKG_NOWCAST_RSS_URL = 'https://www.bmkg.go.id/alerts/nowcast/id/rss.xml'
 export class BmkgNowcastAdapter implements NowcastSourcePort {
   constructor(
     private readonly http: HttpClientPort,
-    private readonly now: () => number = () => Date.now()
+    private readonly now: () => number = Date.now
   ) {}
 
   async fetchAlerts(): Promise<NowcastAlert[]> {
