@@ -5,6 +5,7 @@ import type {
   Pjt2Response,
   PumpStation,
   PumpsResponse,
+  RadarResponse,
   RainStation,
   RainResponse,
   RiverStation,
@@ -77,6 +78,14 @@ const { data: floodsData, refresh: refreshFloods } = await useFetch<FloodsRespon
     updatedAt: '',
     activeCount: 0,
     areas: []
+  })
+})
+
+const { data: radarData, refresh: refreshRadar } = await useFetch<RadarResponse>('/api/radar', {
+  default: () => ({
+    updatedAt: '',
+    host: '',
+    frames: []
   })
 })
 
@@ -166,7 +175,8 @@ async function handleManualRefresh() {
       refreshNowcast(),
       refreshPjt2(),
       refreshRain(),
-      refreshFloods()
+      refreshFloods(),
+      refreshRadar()
     ])
   } finally {
     isRefreshing.value = false
@@ -224,6 +234,7 @@ onMounted(() => {
     if (!isOffline.value) {
       refresh()
       refreshNowcast()
+      refreshRadar()
     }
   }, 5 * 60 * 1000)
 })
@@ -257,6 +268,7 @@ onBeforeUnmount(() => {
         :pumps="pumpsData?.pumps || []"
         :nowcast-alerts="nowcastData?.alerts || []"
         :flood-areas="floodsData?.areas || []"
+        :radar-frames="radarData?.frames || []"
         :selected-id="selectedId"
         :selected-pump-id="selectedPumpId"
         :selected-rain-id="selectedRainId"
@@ -563,7 +575,7 @@ onBeforeUnmount(() => {
           </span>
         </div>
         <p class="leading-relaxed text-slate-400">
-          DSDA DKI · Kemen PU / BBWS · PJT II · BMKG · PetaBencana · © OpenStreetMap / OpenFreeMap
+          DSDA DKI · Kemen PU / BBWS · PJT II · BMKG · PetaBencana · RainViewer · © OpenStreetMap / OpenFreeMap
         </p>
       </footer>
     </aside>

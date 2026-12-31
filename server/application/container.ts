@@ -14,11 +14,13 @@ import { PetaBencanaFloodAdapter } from '../infrastructure/sources/petabencana.a
 import { Pjt2HidrologiAdapter } from '../infrastructure/sources/pjt2.adapter'
 import { JakartaPumpAdapter } from '../infrastructure/sources/pumps.adapter'
 import { EwsRainAdapter } from '../infrastructure/sources/rain.adapter'
+import { RainViewerRadarAdapter } from '../infrastructure/sources/rainviewer.adapter'
 import { FloodMonitorService } from './floodMonitor.service'
 import { GeoLayerService } from './geoLayer.service'
 import { NowcastMonitorService } from './nowcastMonitor.service'
 import { Pjt2MonitorService } from './pjt2Monitor.service'
 import { PumpMonitorService } from './pumpMonitor.service'
+import { RadarMonitorService } from './radarMonitor.service'
 import { RainMonitorService } from './rainMonitor.service'
 import { RiverMonitorService } from './riverMonitor.service'
 
@@ -29,6 +31,7 @@ export interface AppContainer {
   readonly pjt2Monitor: Pjt2MonitorService
   readonly rainMonitor: RainMonitorService
   readonly floodMonitor: FloodMonitorService
+  readonly radarMonitor: RadarMonitorService
   readonly geoLayers: GeoLayerService
 }
 
@@ -82,6 +85,7 @@ export function getAppContainer(): AppContainer {
   const pjt2Source = new Pjt2HidrologiAdapter(http)
   const rainSource = new EwsRainAdapter(http)
   const floodSource = new PetaBencanaFloodAdapter(http)
+  const radarSource = new RainViewerRadarAdapter(http)
   const notifier = new TelegramAlertNotifier({
     botToken: settings.telegramBotToken,
     chatId: settings.telegramChatId
@@ -101,6 +105,7 @@ export function getAppContainer(): AppContainer {
     pjt2Monitor: new Pjt2MonitorService(pjt2Source),
     rainMonitor: new RainMonitorService(rainSource),
     floodMonitor: new FloodMonitorService(floodSource),
+    radarMonitor: new RadarMonitorService(radarSource),
     geoLayers: new GeoLayerService(geoSource, geoCacheRepo)
   }
 

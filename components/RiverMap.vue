@@ -5,12 +5,14 @@ import type {
   FloodArea,
   NowcastAlert,
   PumpStation,
+  RadarFrame,
   RainIntensity,
   RainStation,
   RiverStation
 } from '~/shared/types/river'
 import {
   formatNumberFixed1,
+  formatTimeWib,
   formatWaterValueFixed1,
   getFillRatio,
   getStatusHexColor
@@ -23,6 +25,7 @@ const props = defineProps<{
   pumps: PumpStation[]
   nowcastAlerts: NowcastAlert[]
   floodAreas: FloodArea[]
+  radarFrames: RadarFrame[]
   selectedId: string | null
   selectedPumpId: string | null
   selectedRainId: string | null
@@ -40,6 +43,109 @@ let map: maplibregl.Map | null = null
 const markers = new Map<string, maplibregl.Marker>()
 const pumpMarkers = new Map<string, maplibregl.Marker>()
 const rainMarkers = new Map<string, maplibregl.Marker>()
+
+const radarIndex = ref(0)
+const isRadarPlaying = ref(false)
+let radarTimer: ReturnType<typeof setInterval> | null = null
+let currentRadarUrl: string | null = null
+
+const activeRadarFrame = computed<RadarFrame | null>(() => {
+  if (props.radarFrames.length === 0) return null
+  const clamped = Math.min(Math.max(0, radarIndex.value), props.radarFrames.length - 1)
+  return props.radarFrames[clamped] || null
+})
+
+const activeRadarTimeLabel = computed(() => {
+  if (!activeRadarFrame.value) return ''
+  return formatTimeWib(new Date(activeRadarFrame.value.time * 1000).toISOString())
+})
+
+function stopRadarPlayback() {
+  isRadarPlaying.value = false
+  if (radarTimer) {
+    clearInterval(radarTimer)
+    radarTimer = null
+  }
+}
+
+function toggleRadarPlayback() {
+  if (isRadarPlaying.value) {
+    stopRadarPlayback()
+    return
+  }
+  if (props.radarFrames.length <= 1) return
+  isRadarPlaying.value = true
+  radarTimer = setInterval(() => {
+    if (props.mode !== 'rain' || props.radarFrames.length <= 1) {
+      stopRadarPlayback()
+      return
+    }
+    radarIndex.value = (radarIndex.value + 1) % props.radarFrames.length
+  }, 750)
+}
+
+function onRadarSliderInput(event: Event) {
+  stopRadarPlayback()
+  const target = event.target as HTMLInputElement
+  const next = Number(target.value)
+  if (Number.isFinite(next)) {
+    radarIndex.value = next
+  }
+}
+
+function syncRadarLayer() {
+  if (!map || !map.isStyleLoaded()) return
+
+  const showRadar = props.mode === 'rain' && activeRadarFrame.value !== null
+  if (!showRadar) {
+    stopRadarPlayback()
+    if (map.getLayer('rainviewer-radar-layer')) {
+      map.setLayoutProperty('rainviewer-radar-layer', 'visibility', 'none')
+    }
+    return
+  }
+
+  const tileUrl = activeRadarFrame.value!.tileUrl
+  if (currentRadarUrl === tileUrl && map.getLayer('rainviewer-radar-layer')) {
+    map.setLayoutProperty('rainviewer-radar-layer', 'visibility', 'visible')
+    return
+  }
+
+  if (map.getLayer('rainviewer-radar-layer')) {
+    map.removeLayer('rainviewer-radar-layer')
+  }
+  if (map.getSource('rainviewer-radar')) {
+    map.removeSource('rainviewer-radar')
+  }
+
+  const beforeId = map.getLayer('bmkg-nowcast-fill')
+    ? 'bmkg-nowcast-fill'
+    : map.getLayer('place-village-kelurahan')
+      ? 'place-village-kelurahan'
+      : undefined
+
+  map.addSource('rainviewer-radar', {
+    type: 'raster',
+    tiles: [tileUrl],
+    tileSize: 512,
+    maxzoom: 7,
+    attribution: '© RainViewer'
+  })
+
+  map.addLayer(
+    {
+      id: 'rainviewer-radar-layer',
+      type: 'raster',
+      source: 'rainviewer-radar',
+      paint: {
+        'raster-opacity': 0.52,
+        'raster-fade-duration': 150
+      }
+    },
+    beforeId
+  )
+  currentRadarUrl = tileUrl
+}
 
 /**
  * Minimalist dark administrative vector style powered by OpenFreeMap (zero API key).
@@ -658,6 +764,7 @@ onMounted(async () => {
     await loadGeoLayers()
     syncNowcastLayer()
     syncFloodLayer()
+    syncRadarLayer()
     syncMarkers()
     syncPumpMarkers()
     syncRainMarkers()
@@ -665,6 +772,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  stopRadarPlayback()
   for (const marker of markers.values()) marker.remove()
   markers.clear()
   for (const marker of pumpMarkers.values()) marker.remove()
@@ -674,6 +782,24 @@ onBeforeUnmount(() => {
   map?.remove()
   map = null
 })
+
+watch(
+  () => props.radarFrames,
+  frames => {
+    if (frames.length > 0 && !isRadarPlaying.value) {
+      radarIndex.value = frames.length - 1
+    }
+    syncRadarLayer()
+  },
+  { immediate: true }
+)
+
+watch(
+  () => [props.mode, radarIndex.value],
+  () => {
+    syncRadarLayer()
+  }
+)
 
 watch(
   () => [props.mode, props.stations, props.selectedId],
@@ -717,7 +843,48 @@ watch(
 </script>
 
 <template>
-  <div ref="mapContainer" class="h-full w-full" role="region" aria-label="Peta interaktif sungai Jabodetabek" />
+  <div class="relative h-full w-full">
+    <div ref="mapContainer" class="h-full w-full" role="region" aria-label="Peta interaktif sungai Jabodetabek" />
+
+    <!-- RainViewer Radar Controls (auto-shown only in Hujan mode) -->
+    <div
+      v-if="mode === 'rain' && radarFrames.length > 0"
+      class="pointer-events-auto fixed bottom-20 right-3 z-20 flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/90 px-2.5 py-1.5 text-xs text-slate-200 shadow-lg backdrop-blur-md md:bottom-4"
+      role="group"
+      aria-label="Kontrol radar hujan"
+    >
+      <button
+        type="button"
+        class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/90 text-sky-300 transition hover:bg-slate-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+        :aria-label="isRadarPlaying ? 'Jeda animasi radar hujan' : 'Putar animasi radar hujan'"
+        @click="toggleRadarPlayback"
+      >
+        <svg v-if="isRadarPlaying" class="h-3.5 w-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="6" y="5" width="4" height="14" rx="1" />
+          <rect x="14" y="5" width="4" height="14" rx="1" />
+        </svg>
+        <svg v-else class="h-3.5 w-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M8 5.14v14l11-7-11-7z" />
+        </svg>
+      </button>
+
+      <div class="flex items-center gap-2">
+        <span class="text-[11px] font-medium text-slate-400">Radar</span>
+        <input
+          type="range"
+          min="0"
+          :max="Math.max(0, radarFrames.length - 1)"
+          :value="radarIndex"
+          aria-label="Pilih waktu frame radar hujan"
+          class="h-1 w-20 cursor-pointer accent-sky-400"
+          @input="onRadarSliderInput"
+        >
+        <span class="min-w-[60px] text-right font-mono-num text-[11px] font-semibold text-sky-300">
+          {{ activeRadarTimeLabel }}
+        </span>
+      </div>
+    </div>
+  </div>
 </template>
 
 <style>

@@ -1,7 +1,7 @@
 import { getAppContainer } from '../application/container'
 
 export default defineEventHandler(async () => {
-  const { riverMonitor, pumpMonitor, nowcastMonitor, pjt2Monitor, rainMonitor, floodMonitor } =
+  const { riverMonitor, pumpMonitor, nowcastMonitor, pjt2Monitor, rainMonitor, floodMonitor, radarMonitor } =
     getAppContainer()
   const [stations] = await Promise.all([
     riverMonitor.refresh(false),
@@ -9,7 +9,8 @@ export default defineEventHandler(async () => {
     nowcastMonitor.refresh(false),
     pjt2Monitor.refresh(false),
     rainMonitor.refresh(false),
-    floodMonitor.refresh(false)
+    floodMonitor.refresh(false),
+    radarMonitor.refresh(false)
   ])
   return stations
 })

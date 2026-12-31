@@ -2,14 +2,14 @@ import type { H3Event } from 'h3'
 
 export function buildSecurityHeaders(isHttps: boolean, isDev = false): Record<string, string> {
   const connectSources = isDev
-    ? "'self' https://tiles.openfreemap.org ws: wss:"
-    : "'self' https://tiles.openfreemap.org"
+    ? "'self' https://tiles.openfreemap.org https://tilecache.rainviewer.com ws: wss:"
+    : "'self' https://tiles.openfreemap.org https://tilecache.rainviewer.com"
 
   const csp = [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://tiles.openfreemap.org",
+    "img-src 'self' data: blob: https://tiles.openfreemap.org https://tilecache.rainviewer.com",
     `connect-src ${connectSources}`,
     "worker-src 'self' blob:",
     "font-src 'self' data:",

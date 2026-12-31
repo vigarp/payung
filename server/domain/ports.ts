@@ -3,6 +3,7 @@ import type {
   NowcastAlert,
   Pjt2Reading,
   PumpStation,
+  RadarFrame,
   RainStation,
   RiverSourceId,
   RiverStation
@@ -40,6 +41,10 @@ export interface RainSourcePort {
 
 export interface FloodSourcePort {
   fetchFloodAreas(): Promise<FloodArea[]>
+}
+
+export interface RadarSourcePort {
+  fetchRadar(): Promise<{ host: string; frames: RadarFrame[] }>
 }
 
 export interface HistoryRepositoryPort {

@@ -185,3 +185,15 @@ export interface FloodsResponse {
   activeCount: number
   areas: FloodArea[]
 }
+
+export interface RadarFrame {
+  time: number
+  path: string
+  tileUrl: string
+}
+
+export interface RadarResponse {
+  updatedAt: string
+  host: string
+  frames: RadarFrame[]
+}

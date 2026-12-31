@@ -7,7 +7,8 @@ export const ALLOWED_UPSTREAM_HOSTS: ReadonlySet<string> = new Set([
   'sisteminformasibanjir.jakarta.go.id',
   'www.bmkg.go.id',
   'jasatirta2.co.id',
-  'data.petabencana.id'
+  'data.petabencana.id',
+  'api.rainviewer.com'
 ])
 
 const DEFAULT_TIMEOUT_MS = 15_000
