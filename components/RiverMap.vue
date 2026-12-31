@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type maplibregl from 'maplibre-gl'
 import { JABODETABEK_MAP_DEFAULT } from '~/shared/constants/jabodetabek'
-import type { PumpStation, RiverStation } from '~/shared/types/river'
+import type { NowcastAlert, PumpStation, RiverStation } from '~/shared/types/river'
 import { formatWaterValueFixed1, getFillRatio, getStatusHexColor } from '~/utils/riverFormat'
 
 const props = defineProps<{
   stations: RiverStation[]
   pumps: PumpStation[]
+  nowcastAlerts: NowcastAlert[]
   selectedId: string | null
   selectedPumpId: string | null
 }>()
@@ -374,6 +375,70 @@ async function loadGeoLayers() {
   }
 }
 
+function buildNowcastGeoJson(alerts: readonly NowcastAlert[]): GeoJSON.FeatureCollection {
+  const features: GeoJSON.Feature[] = []
+  for (const alert of alerts) {
+    for (const ring of alert.polygons) {
+      if (ring.length < 3) continue
+      const closed =
+        ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
+          ? ring
+          : [...ring, ring[0]]
+      features.push({
+        type: 'Feature',
+        properties: { id: alert.id, headline: alert.headline },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [closed]
+        }
+      })
+    }
+  }
+  return { type: 'FeatureCollection', features }
+}
+
+function syncNowcastLayer() {
+  if (!map) return
+  const geo = buildNowcastGeoJson(props.nowcastAlerts)
+  const existing = map.getSource('bmkg-nowcast') as maplibregl.GeoJSONSource | undefined
+  if (existing) {
+    existing.setData(geo)
+    return
+  }
+
+  const beforeLabelId = map.getLayer('place-village-kelurahan') ? 'place-village-kelurahan' : undefined
+  map.addSource('bmkg-nowcast', {
+    type: 'geojson',
+    data: geo
+  })
+  map.addLayer(
+    {
+      id: 'bmkg-nowcast-fill',
+      type: 'fill',
+      source: 'bmkg-nowcast',
+      paint: {
+        'fill-color': '#f59e0b',
+        'fill-opacity': 0.14
+      }
+    },
+    beforeLabelId
+  )
+  map.addLayer(
+    {
+      id: 'bmkg-nowcast-outline',
+      type: 'line',
+      source: 'bmkg-nowcast',
+      paint: {
+        'line-color': '#fbbf24',
+        'line-width': 1.2,
+        'line-dasharray': [3, 2],
+        'line-opacity': 0.65
+      }
+    },
+    beforeLabelId
+  )
+}
+
 function flyToCoords(lat: number, lng: number) {
   if (!map) return
   map.flyTo({
@@ -422,6 +487,7 @@ onMounted(async () => {
 
   map.on('load', async () => {
     await loadGeoLayers()
+    syncNowcastLayer()
     syncMarkers()
     syncPumpMarkers()
   })
@@ -452,6 +518,14 @@ watch(
   () => [props.pumps, props.selectedPumpId],
   () => {
     syncPumpMarkers()
+  },
+  { deep: false }
+)
+
+watch(
+  () => props.nowcastAlerts,
+  () => {
+    syncNowcastLayer()
   },
   { deep: false }
 )

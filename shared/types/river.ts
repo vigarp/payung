@@ -104,3 +104,22 @@ export interface PumpsResponse {
   }
   pumps: PumpStation[]
 }
+
+export interface NowcastAlert {
+  id: string
+  headline: string
+  event: string
+  severity: string
+  areaDesc: string
+  description: string
+  effectiveAt: string | null
+  expiresAt: string | null
+  sourceUrl: string
+  polygons: Array<Array<[number, number]>>
+}
+
+export interface NowcastResponse {
+  updatedAt: string
+  activeCount: number
+  alerts: NowcastAlert[]
+}

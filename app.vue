@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import type { PumpStation, PumpsResponse, RiverStation, StationsResponse } from '~/shared/types/river'
+import type {
+  NowcastResponse,
+  PumpStation,
+  PumpsResponse,
+  RiverStation,
+  StationsResponse
+} from '~/shared/types/river'
 import { filterStations } from '~/utils/riverFilter'
 import { formatTimeWib, formatWaterValueFixed1 } from '~/utils/riverFormat'
 
@@ -35,6 +41,14 @@ const { data: pumpsData, refresh: refreshPumps } = await useFetch<PumpsResponse>
       totalUnits: 0
     },
     pumps: []
+  })
+})
+
+const { data: nowcastData, refresh: refreshNowcast } = await useFetch<NowcastResponse>('/api/nowcast', {
+  default: () => ({
+    updatedAt: '',
+    activeCount: 0,
+    alerts: []
   })
 })
 
@@ -87,7 +101,7 @@ async function handleManualRefresh() {
   isRefreshing.value = true
   try {
     await $fetch('/api/refresh', { method: 'POST' })
-    await Promise.all([refresh(), refreshPumps()])
+    await Promise.all([refresh(), refreshPumps(), refreshNowcast()])
   } finally {
     isRefreshing.value = false
   }
@@ -126,7 +140,10 @@ function statusPillClass(status: RiverStation['status']): string {
 let uiTimer: ReturnType<typeof setInterval> | null = null
 onMounted(() => {
   uiTimer = setInterval(() => {
-    if (!isOffline.value) refresh()
+    if (!isOffline.value) {
+      refresh()
+      refreshNowcast()
+    }
   }, 5 * 60 * 1000)
 })
 onBeforeUnmount(() => {
@@ -146,12 +163,16 @@ onBeforeUnmount(() => {
       Mode offline · Menampilkan data terakhir tersimpan
     </div>
 
+    <!-- BMKG Nowcast Alert Banner (only visible when active in Jabodetabek) -->
+    <NowcastBanner :alerts="nowcastData?.alerts || []" />
+
     <!-- Full-bleed Dark Minimalist Map -->
     <ClientOnly>
       <RiverMap
         ref="mapRef"
         :stations="filteredStations"
         :pumps="pumpsData?.pumps || []"
+        :nowcast-alerts="nowcastData?.alerts || []"
         :selected-id="selectedId"
         :selected-pump-id="selectedPumpId"
         @select="selectStation"
@@ -370,7 +391,7 @@ onBeforeUnmount(() => {
           </span>
         </div>
         <p class="leading-relaxed text-slate-400">
-          DSDA DKI Jakarta · Kemen PU / BBWS Ciliwung-Cisadane · © OpenStreetMap / OpenFreeMap
+          DSDA DKI Jakarta · Kemen PU / BBWS · BMKG · © OpenStreetMap / OpenFreeMap
         </p>
       </footer>
     </aside>

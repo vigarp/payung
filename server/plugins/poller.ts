@@ -4,7 +4,7 @@ export default defineNitroPlugin(() => {
   const config = useRuntimeConfig()
   const intervalMinutes = Math.max(5, Number(config.pollIntervalMinutes) || 10)
   const intervalMs = intervalMinutes * 60 * 1000
-  const { riverMonitor, pumpMonitor } = getAppContainer()
+  const { riverMonitor, pumpMonitor, nowcastMonitor } = getAppContainer()
 
   const pollAll = () => {
     riverMonitor.refresh(true).catch(err => {
@@ -12,6 +12,9 @@ export default defineNitroPlugin(() => {
     })
     pumpMonitor.refresh(true).catch(err => {
       console.warn('[payung] pump poll failed:', err)
+    })
+    nowcastMonitor.refresh(true).catch(err => {
+      console.warn('[payung] nowcast poll failed:', err)
     })
   }
 
