@@ -40,6 +40,7 @@ export default defineNuxtConfig({
     telegramBotToken: '',
     telegramChatId: '',
     telegramCooldownMinutes: 30,
+    waqiToken: '',
     publicUrl: 'https://payung.vigarp.web.id'
   },
   nitro: {

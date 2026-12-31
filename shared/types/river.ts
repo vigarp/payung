@@ -197,3 +197,36 @@ export interface RadarResponse {
   host: string
   frames: RadarFrame[]
 }
+
+export type AqiCategory =
+  | 'good'
+  | 'moderate'
+  | 'sensitive'
+  | 'unhealthy'
+  | 'very_unhealthy'
+  | 'hazardous'
+  | 'unknown'
+
+export interface AirQualityStation {
+  id: string
+  uid: number
+  name: string
+  lat: number
+  lng: number
+  aqi: number | null
+  category: AqiCategory
+  categoryLabel: string
+  readingAt: string | null
+}
+
+export interface AirQualityResponse {
+  updatedAt: string
+  enabled: boolean
+  summary: {
+    total: number
+    averageAqi: number | null
+    unhealthyCount: number
+    worstAqi: number | null
+  }
+  stations: AirQualityStation[]
+}

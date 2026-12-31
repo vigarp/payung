@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type {
+  AirQualityResponse,
+  AirQualityStation,
   FloodsResponse,
   NowcastResponse,
   Pjt2Response,
@@ -89,17 +91,27 @@ const { data: radarData, refresh: refreshRadar } = await useFetch<RadarResponse>
   })
 })
 
+const { data: airData, refresh: refreshAir } = await useFetch<AirQualityResponse>('/api/air-quality', {
+  default: () => ({
+    updatedAt: '',
+    enabled: false,
+    summary: { total: 0, averageAqi: null, unhealthyCount: 0, worstAqi: null },
+    stations: []
+  })
+})
+
 const mapRef = ref<{
   flyToStation: (s: RiverStation) => void
   flyToCoords: (lat: number, lng: number) => void
   resetView: () => void
 } | null>(null)
 
-const activeMode = ref<'river' | 'rain'>('river')
+const activeMode = ref<'river' | 'rain' | 'air'>('river')
 const search = ref('')
 const selectedId = ref<string | null>(null)
 const selectedPumpId = ref<string | null>(null)
 const selectedRainId = ref<string | null>(null)
+const selectedAirId = ref<string | null>(null)
 const isRefreshing = ref(false)
 const mobilePanelOpen = ref(false)
 
@@ -118,6 +130,18 @@ const filteredRainStations = computed(() => {
   return list.filter(s => `${s.name} ${s.watershed || ''} ${s.region || ''}`.toLowerCase().includes(q))
 })
 
+const filteredAirStations = computed(() => {
+  const list = airData.value?.stations || []
+  const q = search.value.trim().toLowerCase()
+  if (!q) return list
+  return list.filter(s => `${s.name} ${s.categoryLabel}`.toLowerCase().includes(q))
+})
+
+const selectedAir = computed(() => {
+  if (!selectedAirId.value) return null
+  return (airData.value?.stations || []).find(s => s.id === selectedAirId.value) || null
+})
+
 const selectedStation = computed(() => {
   if (!selectedId.value) return null
   return (data.value?.stations || []).find(s => s.id === selectedId.value) || null
@@ -133,16 +157,18 @@ const selectedRain = computed(() => {
   return (rainData.value?.stations || []).find(s => s.id === selectedRainId.value) || null
 })
 
-function switchMode(mode: 'river' | 'rain') {
+function switchMode(mode: 'river' | 'rain' | 'air') {
   activeMode.value = mode
   selectedId.value = null
   selectedPumpId.value = null
   selectedRainId.value = null
+  selectedAirId.value = null
 }
 
 function selectStation(station: RiverStation) {
   selectedPumpId.value = null
   selectedRainId.value = null
+  selectedAirId.value = null
   selectedId.value = station.id
   mobilePanelOpen.value = false
   mapRef.value?.flyToStation(station)
@@ -151,6 +177,7 @@ function selectStation(station: RiverStation) {
 function selectPump(pump: PumpStation) {
   selectedId.value = null
   selectedRainId.value = null
+  selectedAirId.value = null
   selectedPumpId.value = pump.id
   mobilePanelOpen.value = false
   mapRef.value?.flyToCoords(pump.lat, pump.lng)
@@ -159,7 +186,17 @@ function selectPump(pump: PumpStation) {
 function selectRainStation(station: RainStation) {
   selectedId.value = null
   selectedPumpId.value = null
+  selectedAirId.value = null
   selectedRainId.value = station.id
+  mobilePanelOpen.value = false
+  mapRef.value?.flyToCoords(station.lat, station.lng)
+}
+
+function selectAirStation(station: AirQualityStation) {
+  selectedId.value = null
+  selectedPumpId.value = null
+  selectedRainId.value = null
+  selectedAirId.value = station.id
   mobilePanelOpen.value = false
   mapRef.value?.flyToCoords(station.lat, station.lng)
 }
@@ -176,10 +213,30 @@ async function handleManualRefresh() {
       refreshPjt2(),
       refreshRain(),
       refreshFloods(),
-      refreshRadar()
+      refreshRadar(),
+      refreshAir()
     ])
   } finally {
     isRefreshing.value = false
+  }
+}
+
+function aqiDotClass(category: AirQualityStation['category']): string {
+  switch (category) {
+    case 'good':
+      return 'bg-emerald-400'
+    case 'moderate':
+      return 'bg-amber-400'
+    case 'sensitive':
+      return 'bg-orange-500'
+    case 'unhealthy':
+      return 'bg-red-500'
+    case 'very_unhealthy':
+      return 'bg-purple-500'
+    case 'hazardous':
+      return 'bg-rose-600'
+    default:
+      return 'bg-slate-600'
   }
 }
 
@@ -235,6 +292,7 @@ onMounted(() => {
       refresh()
       refreshNowcast()
       refreshRadar()
+      refreshAir()
     }
   }, 5 * 60 * 1000)
 })
@@ -265,6 +323,7 @@ onBeforeUnmount(() => {
         :mode="activeMode"
         :stations="filteredStations"
         :rain-stations="filteredRainStations"
+        :air-stations="filteredAirStations"
         :pumps="pumpsData?.pumps || []"
         :nowcast-alerts="nowcastData?.alerts || []"
         :flood-areas="floodsData?.areas || []"
@@ -272,9 +331,11 @@ onBeforeUnmount(() => {
         :selected-id="selectedId"
         :selected-pump-id="selectedPumpId"
         :selected-rain-id="selectedRainId"
+        :selected-air-id="selectedAirId"
         @select="selectStation"
         @select-pump="selectPump"
         @select-rain="selectRainStation"
+        @select-air="selectAirStation"
       />
       <template #fallback>
         <div class="flex h-full w-full items-center justify-center bg-[#0b1120] text-sm text-slate-400">
@@ -398,10 +459,10 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <!-- Mode Tabs (Sungai | Hujan) + Search -->
+      <!-- Mode Tabs (Sungai | Hujan | Udara) + Search -->
       <div class="space-y-2.5 border-b border-slate-800/90 px-4 py-3">
         <div
-          class="grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-950/70 p-1"
+          class="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/70 p-1"
           role="tablist"
           aria-label="Mode pantauan"
         >
@@ -409,7 +470,7 @@ onBeforeUnmount(() => {
             type="button"
             role="tab"
             :aria-selected="activeMode === 'river'"
-            class="min-h-[32px] rounded-lg px-2.5 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            class="min-h-[32px] rounded-lg px-2 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             :class="
               activeMode === 'river'
                 ? 'bg-slate-800 text-white shadow-sm'
@@ -423,7 +484,7 @@ onBeforeUnmount(() => {
             type="button"
             role="tab"
             :aria-selected="activeMode === 'rain'"
-            class="inline-flex min-h-[32px] items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            class="inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             :class="
               activeMode === 'rain'
                 ? 'bg-slate-800 text-white shadow-sm'
@@ -437,6 +498,26 @@ onBeforeUnmount(() => {
               class="rounded-full bg-sky-500/20 px-1.5 py-0.5 font-mono-num text-[10px] text-sky-300"
             >
               {{ rainData?.summary.raining }}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeMode === 'air'"
+            class="inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            :class="
+              activeMode === 'air'
+                ? 'bg-slate-800 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            "
+            @click="switchMode('air')"
+          >
+            <span>Udara</span>
+            <span
+              v-if="(airData?.summary.unhealthyCount || 0) > 0"
+              class="rounded-full bg-orange-500/20 px-1.5 py-0.5 font-mono-num text-[10px] text-orange-300"
+            >
+              {{ airData?.summary.unhealthyCount }}
             </span>
           </button>
         </div>
@@ -458,12 +539,25 @@ onBeforeUnmount(() => {
               id="station-search"
               v-model="search"
               type="search"
-              :placeholder="activeMode === 'river' ? 'Cari pos, sungai, atau DAS...' : 'Cari pos hujan atau DAS...'"
+              :placeholder="
+                activeMode === 'river'
+                  ? 'Cari pos, sungai, atau DAS...'
+                  : activeMode === 'rain'
+                    ? 'Cari pos hujan atau DAS...'
+                    : 'Cari stasiun kualitas udara...'
+              "
               class="w-full rounded-xl border border-slate-700/90 bg-slate-950/70 py-2 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus:border-sky-400 focus:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
             />
           </div>
           <span class="shrink-0 text-[11px] font-medium text-slate-400 font-mono-num">
-            {{ activeMode === 'river' ? filteredStations.length : filteredRainStations.length }} pos
+            {{
+              activeMode === 'river'
+                ? filteredStations.length
+                : activeMode === 'rain'
+                  ? filteredRainStations.length
+                  : filteredAirStations.length
+            }}
+            pos
           </span>
         </div>
       </div>
@@ -517,7 +611,7 @@ onBeforeUnmount(() => {
           </ul>
         </template>
 
-        <template v-else>
+        <template v-else-if="activeMode === 'rain'">
           <div v-if="!filteredRainStations.length" class="py-10 text-center text-xs text-slate-400">
             Tidak ada pos hujan yang cocok.
           </div>
@@ -556,6 +650,47 @@ onBeforeUnmount(() => {
             </li>
           </ul>
         </template>
+
+        <template v-else>
+          <div v-if="!airData?.enabled" class="py-10 text-center text-xs text-slate-400">
+            Token WAQI belum dikonfigurasi.
+          </div>
+          <div v-else-if="!filteredAirStations.length" class="py-10 text-center text-xs text-slate-400">
+            Tidak ada stasiun kualitas udara yang cocok.
+          </div>
+
+          <ul v-else class="space-y-1">
+            <li v-for="a in filteredAirStations" :key="a.id">
+              <button
+                type="button"
+                class="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                :class="
+                  selectedAirId === a.id
+                    ? 'border-sky-500/60 bg-sky-500/15'
+                    : 'border-transparent hover:border-slate-800 hover:bg-slate-800/60'
+                "
+                @click="selectAirStation(a)"
+              >
+                <div class="flex min-w-0 items-center gap-2.5">
+                  <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="aqiDotClass(a.category)" aria-hidden="true" />
+                  <div class="min-w-0">
+                    <div class="truncate text-xs font-semibold text-slate-100">{{ a.name }}</div>
+                    <div class="truncate text-[11px] text-slate-400">WAQI · US AQI</div>
+                  </div>
+                </div>
+
+                <div class="shrink-0 text-right">
+                  <div class="font-mono-num text-xs font-bold text-white">
+                    {{ a.aqi !== null ? a.aqi : '—' }}
+                  </div>
+                  <div class="text-[10px] text-slate-400">
+                    {{ a.categoryLabel }}
+                  </div>
+                </div>
+              </button>
+            </li>
+          </ul>
+        </template>
       </div>
 
       <!-- PJT II Compact Panel (PAM DKI & Kali Bekasi) -->
@@ -575,7 +710,7 @@ onBeforeUnmount(() => {
           </span>
         </div>
         <p class="leading-relaxed text-slate-400">
-          DSDA DKI · Kemen PU / BBWS · PJT II · BMKG · PetaBencana · RainViewer · © OpenStreetMap / OpenFreeMap
+          DSDA DKI · Kemen PU / BBWS · PJT II · BMKG · PetaBencana · RainViewer · WAQI · © OpenStreetMap / OpenFreeMap
         </p>
       </footer>
     </aside>
@@ -590,12 +725,13 @@ onBeforeUnmount(() => {
       leave-to-class="opacity-0 translate-y-2"
     >
       <div
-        v-if="selectedStation || selectedPump || selectedRain"
+        v-if="selectedStation || selectedPump || selectedRain || selectedAir"
         class="fixed bottom-16 left-3 right-3 z-30 md:bottom-auto md:left-[368px] md:right-auto md:top-3 md:w-[356px]"
       >
         <StationDetailCard v-if="selectedStation" :station="selectedStation" @close="selectedId = null" />
         <PumpDetailCard v-else-if="selectedPump" :pump="selectedPump" @close="selectedPumpId = null" />
         <RainDetailCard v-else-if="selectedRain" :station="selectedRain" @close="selectedRainId = null" />
+        <AirQualityDetailCard v-else-if="selectedAir" :station="selectedAir" @close="selectedAirId = null" />
       </div>
     </Transition>
   </main>

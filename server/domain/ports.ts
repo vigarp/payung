@@ -1,4 +1,5 @@
 import type {
+  AirQualityStation,
   FloodArea,
   NowcastAlert,
   Pjt2Reading,
@@ -45,6 +46,11 @@ export interface FloodSourcePort {
 
 export interface RadarSourcePort {
   fetchRadar(): Promise<{ host: string; frames: RadarFrame[] }>
+}
+
+export interface AirQualitySourcePort {
+  isEnabled(): boolean
+  fetchStations(): Promise<AirQualityStation[]>
 }
 
 export interface HistoryRepositoryPort {

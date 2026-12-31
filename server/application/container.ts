@@ -15,6 +15,8 @@ import { Pjt2HidrologiAdapter } from '../infrastructure/sources/pjt2.adapter'
 import { JakartaPumpAdapter } from '../infrastructure/sources/pumps.adapter'
 import { EwsRainAdapter } from '../infrastructure/sources/rain.adapter'
 import { RainViewerRadarAdapter } from '../infrastructure/sources/rainviewer.adapter'
+import { WaqiAirQualityAdapter } from '../infrastructure/sources/waqi.adapter'
+import { AirQualityMonitorService } from './airQualityMonitor.service'
 import { FloodMonitorService } from './floodMonitor.service'
 import { GeoLayerService } from './geoLayer.service'
 import { NowcastMonitorService } from './nowcastMonitor.service'
@@ -32,6 +34,7 @@ export interface AppContainer {
   readonly rainMonitor: RainMonitorService
   readonly floodMonitor: FloodMonitorService
   readonly radarMonitor: RadarMonitorService
+  readonly airQualityMonitor: AirQualityMonitorService
   readonly geoLayers: GeoLayerService
 }
 
@@ -42,6 +45,7 @@ function readRuntimeSettings(): {
   telegramBotToken: string
   telegramChatId: string
   telegramCooldownMs: number
+  waqiToken: string
   publicUrl: string
 } {
   try {
@@ -52,6 +56,7 @@ function readRuntimeSettings(): {
       telegramBotToken: String(config.telegramBotToken || ''),
       telegramChatId: String(config.telegramChatId || ''),
       telegramCooldownMs: cooldownMin * 60 * 1000,
+      waqiToken: String(config.waqiToken || ''),
       publicUrl: String(config.publicUrl || 'https://payung.vigarp.web.id')
     }
   } catch {
@@ -60,6 +65,7 @@ function readRuntimeSettings(): {
       telegramBotToken: process.env.NUXT_TELEGRAM_BOT_TOKEN || '',
       telegramChatId: process.env.NUXT_TELEGRAM_CHAT_ID || '',
       telegramCooldownMs: 30 * 60 * 1000,
+      waqiToken: process.env.NUXT_WAQI_TOKEN || '',
       publicUrl: process.env.NUXT_PUBLIC_URL || 'https://payung.vigarp.web.id'
     }
   }
@@ -86,6 +92,7 @@ export function getAppContainer(): AppContainer {
   const rainSource = new EwsRainAdapter(http)
   const floodSource = new PetaBencanaFloodAdapter(http)
   const radarSource = new RainViewerRadarAdapter(http)
+  const airQualitySource = new WaqiAirQualityAdapter(http, settings.waqiToken)
   const notifier = new TelegramAlertNotifier({
     botToken: settings.telegramBotToken,
     chatId: settings.telegramChatId
@@ -106,6 +113,7 @@ export function getAppContainer(): AppContainer {
     rainMonitor: new RainMonitorService(rainSource),
     floodMonitor: new FloodMonitorService(floodSource),
     radarMonitor: new RadarMonitorService(radarSource),
+    airQualityMonitor: new AirQualityMonitorService(airQualitySource),
     geoLayers: new GeoLayerService(geoSource, geoCacheRepo)
   }
 

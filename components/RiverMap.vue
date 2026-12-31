@@ -2,6 +2,8 @@
 import type maplibregl from 'maplibre-gl'
 import { JABODETABEK_MAP_DEFAULT } from '~/shared/constants/jabodetabek'
 import type {
+  AirQualityStation,
+  AqiCategory,
   FloodArea,
   NowcastAlert,
   PumpStation,
@@ -19,9 +21,10 @@ import {
 } from '~/utils/riverFormat'
 
 const props = defineProps<{
-  mode: 'river' | 'rain'
+  mode: 'river' | 'rain' | 'air'
   stations: RiverStation[]
   rainStations: RainStation[]
+  airStations: AirQualityStation[]
   pumps: PumpStation[]
   nowcastAlerts: NowcastAlert[]
   floodAreas: FloodArea[]
@@ -29,12 +32,14 @@ const props = defineProps<{
   selectedId: string | null
   selectedPumpId: string | null
   selectedRainId: string | null
+  selectedAirId: string | null
 }>()
 
 const emit = defineEmits<{
   select: [station: RiverStation]
   selectPump: [pump: PumpStation]
   selectRain: [station: RainStation]
+  selectAir: [station: AirQualityStation]
 }>()
 
 const mapContainer = ref<HTMLDivElement | null>(null)
@@ -43,6 +48,7 @@ let map: maplibregl.Map | null = null
 const markers = new Map<string, maplibregl.Marker>()
 const pumpMarkers = new Map<string, maplibregl.Marker>()
 const rainMarkers = new Map<string, maplibregl.Marker>()
+const airMarkers = new Map<string, maplibregl.Marker>()
 
 const radarIndex = ref(0)
 const isRadarPlaying = ref(false)
@@ -400,6 +406,78 @@ function buildSafeRainElement(station: RainStation, isSelected: boolean): HTMLBu
   })
 
   return btn
+}
+
+function getAqiHexColor(category: AqiCategory): string {
+  switch (category) {
+    case 'good':
+      return '#10b981'
+    case 'moderate':
+      return '#eab308'
+    case 'sensitive':
+      return '#f97316'
+    case 'unhealthy':
+      return '#ef4444'
+    case 'very_unhealthy':
+      return '#a855f7'
+    case 'hazardous':
+      return '#e11d48'
+    default:
+      return '#64748b'
+  }
+}
+
+function buildSafeAirElement(station: AirQualityStation, isSelected: boolean): HTMLButtonElement {
+  const btn = document.createElement('button')
+  btn.type = 'button'
+  btn.className = 'air-marker-btn'
+  btn.setAttribute(
+    'aria-label',
+    `${station.name}: AQI ${station.aqi !== null ? station.aqi : 'offline'} (${station.categoryLabel})`
+  )
+
+  const color = getAqiHexColor(station.category)
+  const pill = document.createElement('span')
+  pill.className = `air-marker-pill${isSelected ? ' is-selected' : ''}`
+  pill.style.borderColor = `${color}99`
+
+  const dot = document.createElement('span')
+  dot.className = 'air-marker-dot'
+  dot.style.backgroundColor = color
+
+  const val = document.createElement('span')
+  val.className = 'air-marker-val'
+  val.textContent = station.aqi !== null ? String(station.aqi) : '—'
+
+  pill.append(dot, val)
+  btn.appendChild(pill)
+
+  btn.addEventListener('click', e => {
+    e.stopPropagation()
+    emit('selectAir', station)
+  })
+
+  return btn
+}
+
+function syncAirMarkers() {
+  if (!map || !mapLib) return
+
+  for (const marker of airMarkers.values()) {
+    marker.remove()
+  }
+  airMarkers.clear()
+
+  if (props.mode !== 'air') return
+
+  for (const station of props.airStations) {
+    const isSelected = station.id === props.selectedAirId
+    const el = buildSafeAirElement(station, isSelected)
+    const marker = new mapLib.Marker({ element: el, anchor: 'center' })
+      .setLngLat([station.lng, station.lat])
+      .addTo(map)
+    airMarkers.set(station.id, marker)
+  }
 }
 
 function syncRainMarkers() {
@@ -768,6 +846,7 @@ onMounted(async () => {
     syncMarkers()
     syncPumpMarkers()
     syncRainMarkers()
+    syncAirMarkers()
   })
 })
 
@@ -779,6 +858,8 @@ onBeforeUnmount(() => {
   pumpMarkers.clear()
   for (const marker of rainMarkers.values()) marker.remove()
   rainMarkers.clear()
+  for (const marker of airMarkers.values()) marker.remove()
+  airMarkers.clear()
   map?.remove()
   map = null
 })
@@ -821,6 +902,14 @@ watch(
   () => [props.mode, props.rainStations, props.selectedRainId],
   () => {
     syncRainMarkers()
+  },
+  { deep: false }
+)
+
+watch(
+  () => [props.mode, props.airStations, props.selectedAirId],
+  () => {
+    syncAirMarkers()
   },
   { deep: false }
 )
@@ -1092,5 +1181,43 @@ watch(
   color: #f8fafc;
   white-space: nowrap;
   pointer-events: none;
+}
+
+.air-marker-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.air-marker-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1.5px solid #475569;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease;
+}
+
+.air-marker-btn:hover .air-marker-pill,
+.air-marker-pill.is-selected {
+  transform: scale(1.14);
+}
+
+.air-marker-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+}
+
+.air-marker-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
 }
 </style>
